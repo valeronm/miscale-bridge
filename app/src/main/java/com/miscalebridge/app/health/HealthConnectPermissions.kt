@@ -8,13 +8,7 @@ import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.WeightRecord
 
-/**
- * Health Connect permissions, split into two sets so the UI can request only
- * what each user-facing flow needs:
- *   - [WRITES] for the auto-write toggle on the Now tab.
- *   - [READS] for the Import button on the History tab.
- *   - [ALL] = both, requested when both are needed in one flow.
- */
+/** [WRITES] and [READS] are separate so that each flow requests only the permissions it needs. */
 object HealthConnectPermissions {
     val WRITES: Set<String> = setOf(
         HealthPermission.getWritePermission(WeightRecord::class),

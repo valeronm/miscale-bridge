@@ -23,13 +23,11 @@ import java.time.Instant
 import kotlin.reflect.KClass
 
 /**
- * Pulls historical weigh-ins out of Health Connect and into the local Room
- * store. Source-agnostic: imports records from this app as well as Mi Fitness,
- * Zepp, manual entries, etc., tagging each with the originating package and
- * (where resolvable) the user-visible app label snapshot.
+ * Imports the weigh-ins of every app that wrote to Health Connect, this one
+ * included.
  *
- * Idempotent: insert-if-missing keyed on (profileId, timestamp). Re-running
- * brings in newly-present HC records without disturbing existing local rows.
+ * Safe to run again: rows are keyed on (profileId, timestamp), and a rerun
+ * replaces only rows that an earlier import added.
  */
 class HealthConnectImporter(
     private val context: Context,
@@ -102,7 +100,7 @@ class HealthConnectImporter(
                 leanBodyMassKg = ln?.mass?.inKilograms,
                 bodyWaterKg = wt?.mass?.inKilograms,
                 boneMassKg = bn?.mass?.inKilograms,
-                waterPercent = wt?.let { it.mass.inKilograms / w.weight.inKilograms * 100.0 },
+                waterPercent = wt?.let { waterPercent(it.mass.inKilograms, w.weight.inKilograms) },
                 skeletalMuscleMassKg = null,
                 proteinPercent = null,
                 visceralFatRating = null,
@@ -208,3 +206,6 @@ class HealthConnectImporter(
         const val JOIN_TOLERANCE_MS = 60_000L
     }
 }
+
+internal fun waterPercent(waterKg: Double, weightKg: Double): Double? =
+    if (weightKg > 0) waterKg / weightKg * 100.0 else null

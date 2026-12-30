@@ -54,7 +54,7 @@ object BackupFile {
         json.encodeToString(Document(FORMAT, VERSION, content.settings, content.weighIns.map { it.writable() }))
             .encodeToByteArray()
 
-    /** JSON has no infinite number, and a row imported with a weight of 0 can have an infinite share of water. */
+    /** JSON has no infinite number, and an older import of a 0 kg weight can store an infinite `waterPercent`. */
     private fun WeighInEntity.writable() = copy(waterPercent = waterPercent?.takeIf(Double::isFinite))
 
     fun read(bytes: ByteArray): BackupRead {
