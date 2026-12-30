@@ -5,7 +5,9 @@ S400** (model `MJTZC01YM`, market name `yunmai.scales.ms103`/`ms104`) BLE
 broadcasts, computes body composition locally, and writes the result to
 **Android Health Connect**.
 
-Everything runs on-device. Nothing is uploaded.
+Everything runs on-device, and the app uploads nothing. If Android's own backup
+is on, it includes the weigh-in history, but not the scale's key or your
+profile.
 
 ---
 
@@ -30,48 +32,54 @@ Unbinding and rebinding the scale in the Xiaomi app rotates the key.
 
 ### 2. Build and install the app
 
-Open the project in Android Studio (Koala / 2024.1+) and Run, or from the CLI:
+Open the project in Android Studio (Meerkat 2024.3.1 Patch 1 or newer) and Run,
+or from the CLI:
 
 ```bash
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Requires JDK 17 and the Android SDK with `platforms;android-36` +
-`build-tools;36.0.0`. The Gradle wrapper handles the rest.
+Requires JDK 17 to 23 and the Android SDK with `platforms;android-36` +
+`build-tools;35.0.0`. The Gradle wrapper handles the rest.
 
 ### 3. Configure on the phone
 
-1. **Open the app** — it opens to the **Now** tab and shows "Bluetooth
-   permission needed" or "No profile yet".
+1. **Open the app** — it opens to the **Now** tab and lists what is
+   missing: your profile and the Bluetooth permission.
 2. **Settings tab** — paste scale MAC, paste bindkey, fill in height / age /
    sex / profile id (the slot you use on the scale, usually `1`), tap **Save**.
-3. **Back on Now** — grant the Bluetooth permission when prompted. The
-   scanner auto-starts; the top-right dot turns green (`ready`) once it sees
-   the scale.
+3. **Back on Now** — tap **Grant Bluetooth permission** (Android 11 and
+   older ask for location instead). The scanner auto-starts; the top-right dot
+   turns green (`ready`) once it sees the scale.
 4. **Toggle Auto-write to Health Connect** to **ON**. This opens the Health
    Connect permission screen — enable all six toggles. The auto-write switch
    only stays on if every permission is granted.
 
-That's it. No "Start scan" or "Save" buttons after this — the app is fully
-hands-off from now on.
+That's it. No "Start scan" or "Save" buttons after this — with the app open,
+each weigh-in is picked up on its own.
 
 ## Daily use
 
-1. **Step on the scale.** The status dot turns blue (`measuring`) and a
-   "Measuring…" badge appears in the app.
-2. **Wait until the scale displays a final weight** (~15 s).
-3. **Step off.** The badge clears, the Now tab updates with weight + BMI +
-   body composition, and (with auto-write on) the record is pushed to Health
-   Connect.
+1. **Open the app.** It doesn't capture reliably in the background.
+2. **Step on the scale.** The status dot turns blue (`measuring`) and
+   "Measuring…" appears in the app.
+3. **Wait until the scale displays a final weight** (~15 s).
+4. **Step off.** The Now tab updates with weight + BMI + body composition, and
+   (with auto-write on) the record is pushed to Health Connect.
 
-Open the Health Connect app to see your weight history accumulate. The
-**History** tab in MiScale Bridge shows recent weigh-ins for the current
-session.
+Open Health Connect to see your weight history accumulate. The **History** tab
+in MiScale Bridge keeps every weigh-in the app received, whether or not it was
+written to Health Connect.
+
+**Import** on the History tab adds the weigh-ins already in Health Connect,
+from this app and others; those from another app show its name. It asks for read
+access the first time. You can run it again at any time: weigh-ins received from
+the scale are never overwritten.
 
 ## What gets written to Health Connect
 
-Six records per weigh-in, all tagged with manufacturer "Xiaomi", model
+Up to six records per weigh-in, all tagged with manufacturer "Xiaomi", model
 "MJTZC01YM":
 
 - **Weight** (kg)
@@ -81,44 +89,50 @@ Six records per weigh-in, all tagged with manufacturer "Xiaomi", model
 - **Bone Mass** (kg)
 - **Basal Metabolic Rate** (kcal/day, stored as power)
 
-Records are deduped by (profile id + scale timestamp), so the same weigh-in
-can't accidentally be written twice.
+A weigh-in without an impedance reading gives only the weight and an estimated
+basal metabolic rate.
+
+While the app is running, it writes each weigh-in only once, recognized by
+profile id and the scale's timestamp.
 
 ## What's shown in the app but NOT written
 
 The Now tab displays more than Health Connect can store. These extras stay in
 the app:
 
+- **BMI**
 - **Skeletal muscle mass** (Janssen 2000)
 - **Protein** (Wang 1999)
 - **Visceral fat rating** (Zepp empirical)
 - **Water compartments** ECW / ICW / BCM / ECW-TBW ratio — derived from the
   dual-frequency impedance signal
+- **Impedance** at both frequencies
 
 Health Connect has no record type for any of these.
 
 ## Accuracy
 
-Body fat, water, bone, and BMR typically land within ~1 percentage point of
-what the Xiaomi Home app shows for the same weigh-in. Skeletal muscle and
-visceral fat differ — Xiaomi applies proprietary corrections that haven't
-been publicly reverse-engineered. The formulas are sourced from
-[dckiller51/bodymiscale][bms] (Apache 2.0) and run entirely on-device.
+Compared with the Xiaomi Home app for the same weigh-in, body fat typically
+lands within 1 percentage point, water and BMR within 2 %, and bone within 5 %.
+Skeletal muscle, visceral fat and protein differ more — Xiaomi applies
+proprietary corrections that haven't been publicly reverse-engineered. The
+formulas are sourced from [dckiller51/bodymiscale][bms] (Apache 2.0) and run
+entirely on-device.
 
 [bms]: https://github.com/dckiller51/bodymiscale
 
 ## Distribution
 
-Personal **side-load only**. The manifest is configured for the bare minimum
-needed for Health Connect to work, but:
+Personal **side-load only**. The app is set up for use on your own phone:
 
 - **Google Play** distribution would additionally require the
-  [Health Apps Declaration form][declare], a published privacy policy, and a
-  filled-in Data Safety section.
+  [Health Apps Declaration form][declare], a published privacy policy, a
+  filled-in Data Safety section, and a justification for the permission to see
+  all installed apps, which the import uses to name the source of each record.
 - The protocol decoding is community reverse-engineering, not a vendor
   partnership; firmware updates to the S400 could change the payload layout.
 
-[declare]: https://developer.android.com/health-and-fitness/guides/health-connect/publish/declare-access
+[declare]: https://developer.android.com/health-and-fitness/health-connect/publish
 
 ## Disclaimer
 
@@ -135,5 +149,5 @@ are ported (Apache 2.0) from
 
 ## For developers
 
-Developer notes — architecture, BLE protocol, build setup, design decisions,
-and conventions — live in **[CLAUDE.md](./CLAUDE.md)**.
+Developer notes — BLE protocol gotchas, design decisions, version coupling and
+conventions — live in **[AGENTS.md](./AGENTS.md)**.
