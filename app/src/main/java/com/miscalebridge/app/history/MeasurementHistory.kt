@@ -29,18 +29,13 @@ class MeasurementHistory(
     data class Entry(
         val measurement: S400Measurement,
         val derived: DerivedComposition,
-        val writtenRecordCount: Int,   // 0 if HC write failed or was skipped
+        val writtenRecordCount: Int,
         /** Source package (our own for scale-decoded; the writer's for HC imports). */
         val dataOriginPackageName: String? = null,
         /** Human-readable app label snapshot; null = fall back to package name or "this app". */
         val dataOriginAppLabel: String? = null,
     ) {
-        /**
-         * True when the weigh-in is known to exist in Health Connect — either
-         * because we wrote it ourselves on auto-write, or because we just
-         * imported it from HC (HC-imported rows are flagged by an empty
-         * rawHex, since only a BLE-decoded frame carries raw bytes).
-         */
+        /** An empty `rawHex` marks a row imported from Health Connect. */
         val isInHealthConnect: Boolean
             get() = writtenRecordCount > 0 || measurement.rawHex.isEmpty()
     }
@@ -59,10 +54,13 @@ class MeasurementHistory(
     }
 
     suspend fun add(entry: Entry) {
-        dao.upsert(entry.toEntity())
+        dao.upsertKeepingMark(entry.toEntity())
         val m = entry.measurement
         Log.d(TAG, "stored ${"%.1f".format(m.weightKg)} kg @${m.timestamp} profile=${m.profileId} hc=${entry.writtenRecordCount}")
     }
+
+    suspend fun markWritten(m: S400Measurement, recordCount: Int) =
+        dao.setWrittenRecordCount(m.profileId, m.timestamp.epochSecond, recordCount)
 
     suspend fun clear() {
         dao.clear()

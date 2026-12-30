@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,10 +16,17 @@ interface WeighInDao {
     @Query("SELECT * FROM weigh_ins ORDER BY timestamp_epoch_sec DESC")
     suspend fun getAll(): List<WeighInEntity>
 
-    /** Insert-or-replace by primary key so the low-freq merge of the same
-     *  weigh-in overwrites the prior row instead of duplicating it. */
+    /** Overwrites the stored row's Health Connect mark; a scale reading goes through [upsertKeepingMark]. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: WeighInEntity)
+
+    /** [setWrittenRecordCount] can run while the second frame of the weigh-in is stored. */
+    @Transaction
+    suspend fun upsertKeepingMark(entity: WeighInEntity) =
+        upsert(entity.keepingMarkOf(findByKey(entity.profileId, entity.timestampEpochSec)))
+
+    @Query("UPDATE weigh_ins SET written_record_count = :count WHERE profile_id = :profileId AND timestamp_epoch_sec = :timestampEpochSec")
+    suspend fun setWrittenRecordCount(profileId: Int, timestampEpochSec: Long, count: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<WeighInEntity>)

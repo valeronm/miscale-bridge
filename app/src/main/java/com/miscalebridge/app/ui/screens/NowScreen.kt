@@ -47,7 +47,6 @@ import com.miscalebridge.app.ble.S400Measurement
 import com.miscalebridge.app.ble.S400Parser
 import com.miscalebridge.app.ble.ScaleScanner
 import com.miscalebridge.app.health.HealthConnectPermissions
-import com.miscalebridge.app.health.HealthConnectWriter
 import com.miscalebridge.app.profile.ProfileStore
 import com.miscalebridge.app.ui.f
 import com.miscalebridge.app.ui.relative
@@ -65,7 +64,6 @@ fun NowScreen(
     app: MiScaleApp,
     profileStore: ProfileStore,
     scanner: ScaleScanner,
-    healthWriter: HealthConnectWriter,
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -269,10 +267,7 @@ fun NowScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val cfg = config
-                    if (cfg != null) {
-                        scope.launch { healthWriter.write(pending, cfg) }
-                    }
+                    config?.let { app.saveToHealthConnect(pending, it) }
                     pendingOneShot = null
                 }) { Text("Save") }
             },

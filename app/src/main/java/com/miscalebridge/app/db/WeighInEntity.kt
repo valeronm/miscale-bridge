@@ -57,6 +57,17 @@ data class WeighInEntity(
 /** Only a decoded BLE frame carries raw bytes. */
 val WeighInEntity.isFromScale: Boolean get() = rawHex.isNotEmpty()
 
+/** Call before this row replaces [stored], or a weigh-in that is in Health Connect stops being shown as saved there. */
+fun WeighInEntity.keepingMarkOf(stored: WeighInEntity?): WeighInEntity {
+    val alreadyThere = when {
+        stored == null -> 0
+        stored.isFromScale -> stored.writtenRecordCount
+        // An imported row carries no count, but at least its weight record is in Health Connect.
+        else -> stored.writtenRecordCount.coerceAtLeast(1)
+    }
+    return copy(writtenRecordCount = writtenRecordCount.coerceAtLeast(alreadyThere))
+}
+
 fun WeighInEntity.toEntry(): MeasurementHistory.Entry {
     val m = S400Measurement(
         weightKg = weightKg,

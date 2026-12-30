@@ -2,6 +2,7 @@ package com.miscalebridge.app.backup
 
 import com.miscalebridge.app.db.WeighInEntity
 import com.miscalebridge.app.db.isFromScale
+import com.miscalebridge.app.db.keepingMarkOf
 
 data class WeighInPlan(
     val added: List<WeighInEntity>,
@@ -14,8 +15,7 @@ fun planWeighIns(stored: List<WeighInEntity>, backup: List<WeighInEntity>): Weig
     val storedByKey = stored.associateBy { it.key }
     val (added, present) = backup.partition { it.key !in storedByKey }
     val (replaced, kept) = present.partition { it.isFromScale && !storedByKey.getValue(it.key).isFromScale }
-    // The replaced row came from Health Connect, so at least its weight record is there.
-    val marked = replaced.map { it.copy(writtenRecordCount = it.writtenRecordCount.coerceAtLeast(1)) }
+    val marked = replaced.map { it.keepingMarkOf(storedByKey.getValue(it.key)) }
     return WeighInPlan(added, marked, kept.size)
 }
 

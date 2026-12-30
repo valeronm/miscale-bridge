@@ -24,9 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class HealthConnectWriter(private val context: Context) {
 
-    /** Keyed by (profileId, scaleTimestamp). Prevents the main + low-freq
-     *  follow-up frames of one weigh-in from inserting twice, and survives
-     *  repeated taps for the same measurement. */
+    /** Keeps the low-frequency follow-up frame of a weigh-in, or a repeated tap, from inserting it twice. */
     private val written: MutableSet<Pair<Int, Instant>> = ConcurrentHashMap.newKeySet()
 
     fun availability(): Int = HealthConnectClient.getSdkStatus(context)
@@ -36,12 +34,11 @@ class HealthConnectWriter(private val context: Context) {
             HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
                 .containsAll(HealthConnectPermissions.WRITES)
 
-    /** Returns the number of records inserted, or 0 if this measurement was
-     *  already written (or has no insertable fields). */
+    /** Returns the number of records inserted, 0 if this weigh-in was already written. */
     suspend fun write(m: S400Measurement, profile: UserProfile): Result<Int> {
-        val key = profile.profileId to m.timestamp
+        val key = m.profileId to m.timestamp
         if (!written.add(key)) {
-            Log.i(TAG, "skip duplicate write for profile=${profile.profileId} ts=${m.timestamp}")
+            Log.i(TAG, "skip duplicate write for profile=${m.profileId} ts=${m.timestamp}")
             return Result.success(0)
         }
         return runCatching {

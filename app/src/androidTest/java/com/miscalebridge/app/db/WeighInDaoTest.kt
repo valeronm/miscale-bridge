@@ -13,15 +13,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * In-memory Room tests for the persisted weigh-in store. Verifies the four
- * behaviours the rest of the app relies on:
- *   1. Round-trip: every nullable field survives insert+read.
- *   2. Upsert: a second row with the same `(profileId, timestamp)` PK replaces
- *      the first — this is how the low-freq merge avoids duplicate rows.
- *   3. Order: `observeAll` returns newest first, matching what the UI expects.
- *   4. Clear: wipes the table.
- */
 @RunWith(AndroidJUnit4::class)
 class WeighInDaoTest {
 
@@ -55,6 +46,13 @@ class WeighInDaoTest {
         assertEquals(1, rows.size)
         assertEquals(71.4, rows[0].weightKg, 0.0)
         assertEquals(6, rows[0].writtenRecordCount)
+    }
+
+    @Test fun theSecondFrameKeepsTheMarkOfTheFirst() = runTest {
+        dao.upsertKeepingMark(sampleEntity(writtenRecordCount = 0))
+        dao.setWrittenRecordCount(sampleEntity().profileId, sampleEntity().timestampEpochSec, 6)
+        dao.upsertKeepingMark(sampleEntity(weightKg = 71.4, writtenRecordCount = 0))
+        assertEquals(listOf(sampleEntity(weightKg = 71.4, writtenRecordCount = 6)), dao.observeAll().first())
     }
 
     @Test fun observeAllReturnsNewestFirst() = runTest {

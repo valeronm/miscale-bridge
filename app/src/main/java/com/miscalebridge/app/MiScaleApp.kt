@@ -15,6 +15,7 @@ import com.miscalebridge.app.health.HealthConnectImporter
 import com.miscalebridge.app.health.HealthConnectWriter
 import com.miscalebridge.app.history.MeasurementHistory
 import com.miscalebridge.app.profile.ProfileStore
+import com.miscalebridge.app.profile.UserProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,8 +33,7 @@ class MiScaleApp : Application() {
         private set
     lateinit var scanner: ScaleScanner
         private set
-    lateinit var healthWriter: HealthConnectWriter
-        private set
+    private lateinit var healthWriter: HealthConnectWriter
     lateinit var history: MeasurementHistory
         private set
     lateinit var hcImporter: HealthConnectImporter
@@ -103,6 +103,15 @@ class MiScaleApp : Application() {
                         )
                     )
                 }
+        }
+    }
+
+    /** A rotation would cancel a write started from the screen, and a cancelled write may still have reached
+     *  Health Connect. */
+    fun saveToHealthConnect(m: S400Measurement, profile: UserProfile) {
+        appScope.launch {
+            val written = healthWriter.write(m, profile).getOrDefault(0)
+            if (written > 0) history.markWritten(m, written)
         }
     }
 }
