@@ -103,15 +103,9 @@ fun NowScreen(
         // Partial / denied → leave autoWrite as it was (false).
     }
 
-    // Auto-start scanning whenever the prerequisites become satisfied. Re-runs
-    // when the profile is saved or the user grants Bluetooth permissions.
     LaunchedEffect(bleGranted, config, status) {
         val cfg = config ?: return@LaunchedEffect
-        // Only call start() when we're not already scanning in any form.
-        val needsStart = status == ScaleScanner.Status.IDLE ||
-            status == ScaleScanner.Status.ERROR_NO_PERMISSION ||
-            status == ScaleScanner.Status.ERROR_BT_OFF
-        if (bleGranted && needsStart) {
+        if (bleGranted && !status.isScanning) {
             scanner.start(S400Parser.bindkeyFromHex(cfg.bindkeyHex), cfg.macAddress)
         }
     }

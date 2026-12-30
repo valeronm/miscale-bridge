@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import com.miscalebridge.app.ble.S400Measurement
+import com.miscalebridge.app.ble.S400Parser
 import com.miscalebridge.app.ble.ScaleScanner
 import com.miscalebridge.app.compose.DerivedComposition
 import com.miscalebridge.app.compose.computeDerived
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 private val Context.dataStore by preferencesDataStore(name = "miscale_bridge")
@@ -53,6 +55,13 @@ class MiScaleApp : Application() {
         val dao = AppDatabase.build(this).weighInDao()
         history = MeasurementHistory(dao, appScope)
         hcImporter = HealthConnectImporter(this, profileStore, dao)
+
+        // The main thread is where the UI starts the scan and frames arrive.
+        appScope.launch(Dispatchers.Main) {
+            profileStore.config.filterNotNull().collect {
+                scanner.retarget(S400Parser.bindkeyFromHex(it.bindkeyHex), it.macAddress)
+            }
+        }
 
         appScope.launch {
             combine(

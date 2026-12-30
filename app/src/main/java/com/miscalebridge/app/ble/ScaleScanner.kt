@@ -38,10 +38,16 @@ class ScaleScanner(private val context: Context) {
     enum class Status {
         IDLE,              // scanner not started
         SEARCHING,         // scanning but no recent frames from our scale
-        READY,             // idle pings observed — scale is nearby and awake
-        MEASURING,         // encrypted measurement frame just arrived
+        READY,             // our scale is broadcasting
+        MEASURING,         // a fast burst of idle pings: someone is on the scale
         ERROR_NO_PERMISSION,
-        ERROR_BT_OFF,
+        ERROR_BT_OFF;
+
+        val isScanning: Boolean
+            get() = when (this) {
+                SEARCHING, READY, MEASURING -> true
+                IDLE, ERROR_NO_PERMISSION, ERROR_BT_OFF -> false
+            }
     }
 
     private val _latest = MutableStateFlow<S400Measurement?>(null)
@@ -114,6 +120,14 @@ class ScaleScanner(private val context: Context) {
         a.bluetoothLeScanner?.startScan(listOf(filter), settings, callback)
         _status.value = Status.SEARCHING
         startTickJob()
+    }
+
+    /** Restarts a running scan that listens for another scale or with another key; a stopped one stays stopped. */
+    fun retarget(bindkey: ByteArray, macAddress: String) {
+        if (!_status.value.isScanning) return
+        if (bindkey.contentEquals(this.bindkey) && macAddress.uppercase() == expectedMac) return
+        stop()
+        start(bindkey, macAddress)
     }
 
     @SuppressLint("MissingPermission")
