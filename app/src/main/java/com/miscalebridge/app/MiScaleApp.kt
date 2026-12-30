@@ -37,12 +37,10 @@ class MiScaleApp : Application() {
     lateinit var hcImporter: HealthConnectImporter
         private set
 
-    /** Single source of truth for "current measurement + its derived metrics".
-     *  Recomputed exactly once per (measurement, profile) change — the UI and
-     *  the auto-write coroutine both subscribe here instead of running
-     *  computeDerived themselves. */
     private val _latestDerived =
         MutableStateFlow<Pair<S400Measurement, DerivedComposition>?>(null)
+    /** Read derived metrics here, as [computeDerived] is expensive and logs; an edit of the profile recomputes them
+     *  only when it changes the profile id. */
     val latestDerived: StateFlow<Pair<S400Measurement, DerivedComposition>?> = _latestDerived
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -70,22 +68,19 @@ class MiScaleApp : Application() {
                 profileStore.autoWrite,
             ) { m, p, auto -> Triple(m, p, auto) }
                 .distinctUntilChangedBy { (m, p, _) ->
-                    // Recompute only when measurement or profile inputs change.
-                    // Auto-write toggling alone doesn't re-fire — that's handled
-                    // by the dialog flow in the UI.
-                    Triple(
-                        m?.let { it.weightKg to it.timestamp },
-                        m?.impedanceOhm to m?.impedanceLowOhm,
-                        p?.profileId,
-                    )
+                    // Auto-write is left out: saving the reading already on screen needs the user's confirmation.
+                    m?.readingKey() to p?.profileId
                 }
                 .collect { (m, p, auto) ->
                     if (m == null || p == null) {
                         _latestDerived.value = null
                         return@collect
                     }
+                    val isNewReading = _latestDerived.value?.first?.readingKey() != m.readingKey()
                     val derived = computeDerived(m, p)
                     _latestDerived.value = m to derived
+                    // A profile change alone must not write the reading on screen again.
+                    if (!isNewReading) return@collect
                     val written = if (auto) {
                         healthWriter.write(m, p).getOrDefault(0)
                     } else 0
@@ -101,3 +96,6 @@ class MiScaleApp : Application() {
         }
     }
 }
+
+private fun S400Measurement.readingKey(): List<Any?> =
+    listOf(weightKg, timestamp, impedanceOhm, impedanceLowOhm)
