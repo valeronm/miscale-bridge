@@ -20,7 +20,6 @@ interface WeighInDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: WeighInEntity)
 
-    /** [setWrittenRecordCount] can run while the second frame of the weigh-in is stored. */
     @Transaction
     suspend fun upsertKeepingMark(entity: WeighInEntity) =
         upsert(entity.keepingMarkOf(findByKey(entity.profileId, entity.timestampEpochSec)))
@@ -36,6 +35,9 @@ interface WeighInDao {
 
     @Query("SELECT * FROM weigh_ins WHERE timestamp_epoch_sec = :timestampEpochSec")
     suspend fun findByTime(timestampEpochSec: Long): List<WeighInEntity>
+
+    @Query("DELETE FROM weigh_ins WHERE profile_id = :profileId AND timestamp_epoch_sec = :timestampEpochSec")
+    suspend fun delete(profileId: Int, timestampEpochSec: Long)
 
     @Query("DELETE FROM weigh_ins")
     suspend fun clear()

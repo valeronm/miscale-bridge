@@ -63,6 +63,14 @@ class WeighInDaoTest {
         assertEquals(listOf(3_000L, 2_000L, 1_000L), rows.map { it.timestampEpochSec })
     }
 
+    @Test fun deleteRemovesOnlyThatWeighIn() = runTest {
+        val sameTime = sampleEntity(profileId = 2)
+        val nextSecond = sampleEntity(ts = sampleEntity().timestampEpochSec + 1)
+        dao.upsertAll(listOf(sampleEntity(), sameTime, nextSecond))
+        repeat(2) { dao.delete(sampleEntity().profileId, sampleEntity().timestampEpochSec) }
+        assertEquals(setOf(sameTime, nextSecond), dao.observeAll().first().toSet())
+    }
+
     @Test fun clearEmptiesTable() = runTest {
         dao.upsert(sampleEntity())
         dao.upsert(sampleEntity(ts = 2_000L))

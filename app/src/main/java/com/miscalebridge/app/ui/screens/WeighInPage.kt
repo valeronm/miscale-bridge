@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.miscalebridge.app.history.MeasurementHistory
+import com.miscalebridge.app.history.WeighInDeletion
 import com.miscalebridge.app.ui.exact
 
 fun pageSections(entry: MeasurementHistory.Entry, ownPackage: String): List<MetricSection> =
@@ -27,13 +29,17 @@ fun pageSections(entry: MeasurementHistory.Entry, ownPackage: String): List<Metr
             add(Metric("Health Connect", when {
                 entry.isImported -> "Imported from there"
                 entry.isInHealthConnect -> "Saved"
-                // Rows stored by older versions can be in Health Connect without a mark.
                 else -> "Not marked as saved"
             }))
         })
 
 @Composable
-fun WeighInPage(entry: MeasurementHistory.Entry, ownPackage: String, onClose: () -> Unit) {
+fun WeighInPage(
+    entry: MeasurementHistory.Entry,
+    ownPackage: String,
+    deletion: WeighInDeletion,
+    onClose: () -> Unit,
+) {
     BackHandler(onBack = onClose)
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -42,5 +48,6 @@ fun WeighInPage(entry: MeasurementHistory.Entry, ownPackage: String, onClose: ()
         ReadingHeadline(entry.measurement, entry.derived, time = entry.measurement.timestamp.exact())
         Spacer(Modifier.height(8.dp))
         pageSections(entry, ownPackage).forEach { Section(it) }
+        DeleteButton(entry, ownPackage, deletion, modifier = Modifier.fillMaxWidth())
     }
 }

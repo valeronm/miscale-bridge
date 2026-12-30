@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import com.miscalebridge.app.MiScaleApp
 import com.miscalebridge.app.ble.ScaleScanner
 import com.miscalebridge.app.ble.weighInKey
 import com.miscalebridge.app.ui.screens.BackupPrompts
+import com.miscalebridge.app.ui.screens.DeletionFailedDialog
 import com.miscalebridge.app.ui.screens.HistoryScreen
 import com.miscalebridge.app.ui.screens.NowScreen
 import com.miscalebridge.app.ui.screens.SettingsScreen
@@ -47,7 +49,12 @@ fun MainScreen(app: MiScaleApp) {
     val entries by app.history.entries.collectAsState()
     val openEntry = openWeighIn
         ?.takeIf { current == Tab.HISTORY }
-        ?.let { key -> entries.find { it.measurement.weighInKey == key } }
+        ?.let { key -> entries?.find { it.measurement.weighInKey == key } }
+    LaunchedEffect(entries, openWeighIn) {
+        // A deleted weigh-in that an import adds again must not open by itself.
+        if (entries != null && openEntry == null) openWeighIn = null
+    }
+    DeletionFailedDialog(app.deletion)
     val backupPickers = rememberBackupPickers(app.backupSession)
     BackupPrompts(app.backupSession)
     val scanStatus by app.scanController.status.collectAsState()

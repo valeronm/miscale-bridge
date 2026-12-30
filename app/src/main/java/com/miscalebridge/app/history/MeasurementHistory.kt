@@ -40,13 +40,15 @@ class MeasurementHistory(
 
         val originName: String? get() = dataOriginAppLabel ?: dataOriginPackageName
 
+        /** Rows stored by older versions can be in Health Connect while this is false. */
         val isInHealthConnect: Boolean
             get() = writtenRecordCount > 0 || isImported
     }
 
-    val entries: StateFlow<List<Entry>> = dao.observeAll()
+    /** Null until the first load. */
+    val entries: StateFlow<List<Entry>?> = dao.observeAll()
         .map { rows -> rows.map(WeighInEntity::toEntry) }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         // One-shot sanity log on startup so disk state is visible in logcat

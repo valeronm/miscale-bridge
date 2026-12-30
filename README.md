@@ -85,6 +85,14 @@ access the first time. You can run it again at any time: weigh-ins received from
 the scale are never overwritten. One that this app had saved to Health Connect
 gets its check mark if it was missing.
 
+**Delete**, on the page of a weigh-in, asks before it removes anything:
+
+- A weigh-in that this app saved to Health Connect is deleted there too. If
+  that fails, the weigh-in stays in the app, which tells you so.
+- A weigh-in imported from another app is deleted only here, because an app can
+  delete only its own records. The next import brings it back unless you also
+  delete it in that app or in Health Connect.
+
 ## Backup
 
 **Export to file** and **Import from file**, at the bottom of the **Settings**

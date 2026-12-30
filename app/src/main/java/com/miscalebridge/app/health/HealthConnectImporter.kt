@@ -18,6 +18,8 @@ import com.miscalebridge.app.db.WeighInEntity
 import com.miscalebridge.app.profile.ProfileStore
 import com.miscalebridge.app.profile.UserProfile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import kotlin.reflect.KClass
 
@@ -31,6 +33,7 @@ class HealthConnectImporter(
     private val context: Context,
     private val profileStore: ProfileStore,
     private val dao: WeighInDao,
+    private val weighInLock: Mutex,
 ) {
 
     data class Summary(
@@ -44,7 +47,9 @@ class HealthConnectImporter(
         val linked: Int,
     )
 
-    suspend fun import(): Result<Summary> = runCatching {
+    suspend fun import(): Result<Summary> = weighInLock.withLock { importNow() }
+
+    private suspend fun importNow(): Result<Summary> = runCatching {
         val profile = profileStore.config.first()
             ?: error("Profile required before import (need heightCm for BMI back-fill)")
         val client = HealthConnectClient.getOrCreate(context)

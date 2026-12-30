@@ -105,7 +105,7 @@ fun BackupSection(app: MiScaleApp, pickers: BackupPickers) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = pickers.export,
-            enabled = !busy && (saved != null || entries.isNotEmpty()),
+            enabled = !busy && (saved != null || !entries.isNullOrEmpty()),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Export to file") }
         Text(

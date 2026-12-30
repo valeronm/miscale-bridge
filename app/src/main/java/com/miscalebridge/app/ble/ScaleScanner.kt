@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.util.UUID
 
 class ScaleScanner(private val context: Context) {
@@ -83,6 +84,10 @@ class ScaleScanner(private val context: Context) {
 
     fun setSavedProfile(id: Int?) {
         _weighIns.value = _weighIns.value.withSavedProfile(id)
+    }
+
+    fun setDeleted(weighIn: Pair<Int, Instant>) {
+        _weighIns.value = _weighIns.value.withDeleted(weighIn)
     }
 
     @SuppressLint("MissingPermission")

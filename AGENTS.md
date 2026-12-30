@@ -84,6 +84,16 @@ empirical calibration.
 - **The first write of a weigh-in is the one Health Connect keeps.** `HealthConnectWriter` skips
   later frames with the same profile id and time. It remembers them in memory only, and the records
   carry no client id, so Health Connect itself would accept a repeat after a restart.
+- **A deletion covers only this app's records.** `deleteRecords` with a time range skips those of other
+  apps, and `DeletionStep.kt` decides which weigh-ins it is called for. It needs all the write
+  permissions, as auto-write does.
+- **Health Connect is deleted from first, then the history.** The row is what lets the user try again
+  after a failure, and a repeated deletion does no harm.
+- **What stores or writes a weigh-in holds `weighInLock` in `MiScaleApp`**, or a deletion running at the
+  same time could be undone. A restore from a file doesn't need it, as it adds only what the user asks
+  to have back.
+- **A deleted weigh-in is remembered in memory** by `WeighIns`, because the scale can still send its
+  second impedance or repeat the main frame.
 - **Turning auto-write on never writes the reading already on screen**, which may be old: a dialog asks
   first. This is why the auto-write flag is left out of the `distinctUntilChangedBy` key.
 - **Each flow asks only for its own permissions:** auto-write for the write set, the import for the read
@@ -102,6 +112,8 @@ empirical calibration.
   decoded weigh-in, the saved profile for an import. The two differ for weigh-ins stored before the
   saved id was changed, or before the app skipped other profiles. The import therefore looks for the
   scale's reading of one of the app's own records by exact time alone, whatever its id.
+- **A scale reading without a mark can still be in Health Connect**, because older versions lost marks.
+  Deleting one therefore also deletes the app's records at that second, where the permission allows it.
 - **Only the app's own records mark a scale reading as saved.** Another app's record with a
   close time and the same weight stays a row of its own, because a wrong guess would hide a real entry.
   The import never removes a mark.

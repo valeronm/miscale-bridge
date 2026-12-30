@@ -16,6 +16,7 @@ import com.miscalebridge.app.health.AutoWriteGate
 import com.miscalebridge.app.health.HealthConnectImporter
 import com.miscalebridge.app.health.HealthConnectWriter
 import com.miscalebridge.app.history.MeasurementHistory
+import com.miscalebridge.app.history.WeighInDeletion
 import com.miscalebridge.app.profile.ProfileStore
 import com.miscalebridge.app.profile.UserProfile
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Instant
 
 private val Context.dataStore by preferencesDataStore(name = "miscale_bridge")
 
@@ -41,12 +46,18 @@ class MiScaleApp : Application() {
         private set
     lateinit var backupSession: BackupSession
         private set
+    lateinit var deletion: WeighInDeletion
+        private set
 
     private val _latestDerived =
         MutableStateFlow<Pair<S400Measurement, DerivedComposition>?>(null)
     /** Read derived metrics here, as [computeDerived] is expensive and logs; an edit of the profile recomputes them
      *  only when it changes the profile id. */
     val latestDerived: StateFlow<Pair<S400Measurement, DerivedComposition>?> = _latestDerived
+
+    /** Hold it to store a scale reading or a Health Connect import, or to write to Health Connect: a deletion holds
+     *  it too, and work that ran alongside one could bring the weigh-in back. */
+    private val weighInLock = Mutex()
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -57,7 +68,7 @@ class MiScaleApp : Application() {
         val database = AppDatabase.build(this)
         val dao = database.weighInDao()
         history = MeasurementHistory(dao, appScope)
-        hcImporter = HealthConnectImporter(this, profileStore, dao)
+        hcImporter = HealthConnectImporter(this, profileStore, dao, weighInLock)
         backupSession = BackupSession(
             appScope,
             Backup(contentResolver, database, profileStore, healthWriter),
@@ -66,6 +77,9 @@ class MiScaleApp : Application() {
 
         scanController = ScanController(this, ScaleScanner(this), profileStore.config)
         appScope.launch(Dispatchers.Main) { scanController.run() }
+        deletion = WeighInDeletion(appScope, weighInLock, dao, healthWriter, packageName) { weighIn ->
+            withContext(Dispatchers.Main) { scanController.weighInDeleted(weighIn) }
+        }
 
         appScope.launch {
             val autoWriteGate = AutoWriteGate()
@@ -88,17 +102,19 @@ class MiScaleApp : Application() {
                     _latestDerived.value = m to derived
                     // A profile change alone must not write the reading on screen again.
                     if (!isNewReading) return@collect
-                    val written = if (autoWriteGate.allows(m, auto)) {
-                        healthWriter.write(m, p).getOrDefault(0)
-                    } else 0
-                    history.add(
-                        MeasurementHistory.Entry(
-                            measurement = m,
-                            derived = derived,
-                            writtenRecordCount = written,
-                            dataOriginPackageName = packageName,
+                    unlessDeleted(m.weighInKey) {
+                        val written = if (autoWriteGate.allows(m, auto)) {
+                            healthWriter.write(m, p).getOrDefault(0)
+                        } else 0
+                        history.add(
+                            MeasurementHistory.Entry(
+                                measurement = m,
+                                derived = derived,
+                                writtenRecordCount = written,
+                                dataOriginPackageName = packageName,
+                            )
                         )
-                    )
+                    }
                 }
         }
     }
@@ -107,11 +123,17 @@ class MiScaleApp : Application() {
      *  Health Connect. */
     fun saveToHealthConnect(m: S400Measurement, profile: UserProfile) {
         appScope.launch {
-            // The second impedance can arrive while the user decides, and healthWriter writes a weigh-in only once.
-            val newest = scanController.weighIns.value.reading?.takeIf { it.weighInKey == m.weighInKey } ?: m
-            val written = healthWriter.write(newest, profile).getOrDefault(0)
-            if (written > 0) history.markWritten(newest, written)
+            unlessDeleted(m.weighInKey) {
+                // The second impedance can arrive while the user decides, and healthWriter writes a weigh-in only once.
+                val newest = scanController.weighIns.value.reading?.takeIf { it.weighInKey == m.weighInKey } ?: m
+                val written = healthWriter.write(newest, profile).getOrDefault(0)
+                if (written > 0) history.markWritten(newest, written)
+            }
         }
+    }
+
+    private suspend fun unlessDeleted(weighIn: Pair<Int, Instant>, block: suspend () -> Unit) = weighInLock.withLock {
+        if (!scanController.weighIns.value.isDeleted(weighIn)) block()
     }
 }
 

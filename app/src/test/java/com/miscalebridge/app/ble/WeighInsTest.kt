@@ -97,6 +97,21 @@ class WeighInsTest {
         }
     }
 
+    @Test fun aDeletedReadingIsClearedAndItsLaterFramesAreIgnored() {
+        val deleted = start.receiving(mine).withDeleted(mine.weighInKey)
+        assertEquals(null, deleted.reading)
+        assertEquals(true, deleted.isDeleted(mine.weighInKey))
+        assertEquals(deleted, deleted.receiving(second(mine), mine))
+        assertEquals(myNext, deleted.receiving(myNext).reading)
+    }
+
+    @Test fun deletingAnOlderWeighInKeepsTheReading() {
+        val after = start.receiving(mine, myNext).withDeleted(mine.weighInKey)
+        assertEquals(myNext, after.reading)
+        assertEquals(myNext, after.receiving(mine).reading)
+        assertEquals(false, after.isDeleted(myNext.weighInKey))
+    }
+
     private fun WeighIns.receiving(vararg frames: S400Measurement) = frames.fold(this) { state, f -> state.receiving(f) }
 
     private fun second(main: S400Measurement) = main.copy(

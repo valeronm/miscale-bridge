@@ -53,7 +53,7 @@ import java.time.Instant
 
 @Composable
 fun HistoryScreen(
-    entries: List<MeasurementHistory.Entry>,
+    entries: List<MeasurementHistory.Entry>?,
     app: MiScaleApp,
     openEntry: MeasurementHistory.Entry?,
     onOpen: (Pair<Int, Instant>) -> Unit,
@@ -92,10 +92,11 @@ fun HistoryScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (openEntry != null) {
-            WeighInPage(openEntry, ownPackage, onClose = onClose)
+            WeighInPage(openEntry, ownPackage, app.deletion, onClose = onClose)
         } else Column(modifier = Modifier.fillMaxSize()) {
             ImportBar(importing = importing, onImport = onImport)
             HorizontalDivider()
+            if (entries == null) return@Column
             if (entries.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(32.dp),

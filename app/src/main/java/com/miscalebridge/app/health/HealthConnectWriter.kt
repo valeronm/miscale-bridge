@@ -12,6 +12,7 @@ import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Power
@@ -57,6 +58,15 @@ class HealthConnectWriter(private val context: Context) {
             written.remove(key)   // allow retry next time
             Log.w(TAG, "insertRecords failed", it)
         }
+    }
+
+    /** Health Connect leaves the records of other apps in place. */
+    suspend fun delete(time: Instant) {
+        val client = HealthConnectClient.getOrCreate(context)
+        // The end is exclusive, and the scale's clock counts whole seconds.
+        val second = TimeRangeFilter.between(time, time.plusSeconds(1))
+        HealthConnectPermissions.RECORD_TYPES.forEach { client.deleteRecords(it, second) }
+        Log.i(TAG, "deleted this app's records at $time")
     }
 
     private fun buildRecords(m: S400Measurement, profile: UserProfile): List<Record> {

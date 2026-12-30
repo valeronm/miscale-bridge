@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
+import java.time.Instant
 
 /** Use it on the main thread, where frames arrive. */
 class ScanController(
@@ -48,6 +49,8 @@ class ScanController(
     }
 
     fun activityStopped(recreating: Boolean) = visibility.stopped(recreating)
+
+    fun weighInDeleted(weighIn: Pair<Int, Instant>) = scanner.setDeleted(weighIn)
 
     fun refreshPermission() {
         _permitted.value = scanner.hasPermissions()
