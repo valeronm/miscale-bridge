@@ -12,10 +12,16 @@ interface WeighInDao {
     @Query("SELECT * FROM weigh_ins ORDER BY timestamp_epoch_sec DESC")
     fun observeAll(): Flow<List<WeighInEntity>>
 
+    @Query("SELECT * FROM weigh_ins ORDER BY timestamp_epoch_sec DESC")
+    suspend fun getAll(): List<WeighInEntity>
+
     /** Insert-or-replace by primary key so the low-freq merge of the same
      *  weigh-in overwrites the prior row instead of duplicating it. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: WeighInEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<WeighInEntity>)
 
     /** Insert only if the (profileId, timestamp) row doesn't already exist.
      *  Used by the HC importer so re-imports don't blat user-edited or

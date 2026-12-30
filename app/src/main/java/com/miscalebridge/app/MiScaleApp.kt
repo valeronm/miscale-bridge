@@ -3,6 +3,8 @@ package com.miscalebridge.app
 import android.app.Application
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
+import com.miscalebridge.app.backup.Backup
+import com.miscalebridge.app.backup.BackupSession
 import com.miscalebridge.app.ble.S400Measurement
 import com.miscalebridge.app.ble.S400Parser
 import com.miscalebridge.app.ble.ScaleScanner
@@ -36,6 +38,8 @@ class MiScaleApp : Application() {
         private set
     lateinit var hcImporter: HealthConnectImporter
         private set
+    lateinit var backupSession: BackupSession
+        private set
 
     private val _latestDerived =
         MutableStateFlow<Pair<S400Measurement, DerivedComposition>?>(null)
@@ -50,9 +54,15 @@ class MiScaleApp : Application() {
         profileStore = ProfileStore(dataStore)
         scanner = ScaleScanner(this)
         healthWriter = HealthConnectWriter(this)
-        val dao = AppDatabase.build(this).weighInDao()
+        val database = AppDatabase.build(this)
+        val dao = database.weighInDao()
         history = MeasurementHistory(dao, appScope)
         hcImporter = HealthConnectImporter(this, profileStore, dao)
+        backupSession = BackupSession(
+            appScope,
+            Backup(contentResolver, database, profileStore, healthWriter),
+            profileStore,
+        )
 
         // The main thread is where the UI starts the scan and frames arrive.
         appScope.launch(Dispatchers.Main) {

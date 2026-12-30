@@ -28,15 +28,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.miscalebridge.app.MiScaleApp
 import com.miscalebridge.app.ble.ScaleScanner
+import com.miscalebridge.app.ui.screens.BackupPrompts
 import com.miscalebridge.app.ui.screens.HistoryScreen
 import com.miscalebridge.app.ui.screens.NowScreen
 import com.miscalebridge.app.ui.screens.SettingsScreen
+import com.miscalebridge.app.ui.screens.rememberBackupPickers
 
-/** Each tab is self-contained; backend state always comes from [MiScaleApp]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(app: MiScaleApp) {
     var current by remember { mutableStateOf(Tab.NOW) }
+    val backupPickers = rememberBackupPickers(app.backupSession)
+    BackupPrompts(app.backupSession)
     val scanStatus by app.scanner.status.collectAsState()
 
     Scaffold(
@@ -55,7 +58,11 @@ fun MainScreen(app: MiScaleApp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = tab == current,
-                        onClick = { current = tab },
+                        onClick = {
+                            // A rotation disposes Settings too, before the user has read the result.
+                            if (current == Tab.SETTINGS && tab != current) app.backupSession.resultSeen()
+                            current = tab
+                        },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                     )
@@ -73,7 +80,7 @@ fun MainScreen(app: MiScaleApp) {
                     onOpenSettings = { current = Tab.SETTINGS },
                 )
                 Tab.HISTORY -> HistoryScreen(history = app.history, app = app)
-                Tab.SETTINGS -> SettingsScreen(profileStore = app.profileStore)
+                Tab.SETTINGS -> SettingsScreen(app = app, backupPickers = backupPickers)
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.miscalebridge.app.db.WeighInDao
 import com.miscalebridge.app.db.WeighInEntity
+import com.miscalebridge.app.db.isFromScale
 import com.miscalebridge.app.profile.ProfileStore
 import com.miscalebridge.app.profile.UserProfile
 import kotlinx.coroutines.flow.first
@@ -116,16 +117,15 @@ class HealthConnectImporter(
                 dataOriginPackageName = pkg,
                 dataOriginAppLabel = label,
             )
-            // Scale-decoded rows carry raw BLE frame bytes; HC imports never do.
-            // We never clobber scale data with an HC re-import, but we do
-            // refresh a stale import so users see newly-joined body composition.
+            // An earlier import can lack body composition that Health Connect has now; a scale reading is fuller than
+            // any import.
             val existing = dao.findByKey(profile.profileId, ts.epochSecond)
             when {
                 existing == null -> {
                     dao.upsert(entity)
                     newlyImported++
                 }
-                existing.rawHex.isNotEmpty() -> preservedScaleDecoded++
+                existing.isFromScale -> preservedScaleDecoded++
                 else -> {
                     dao.upsert(entity)
                     refreshed++

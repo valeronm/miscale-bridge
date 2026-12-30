@@ -31,6 +31,11 @@ class HealthConnectWriter(private val context: Context) {
 
     fun availability(): Int = HealthConnectClient.getSdkStatus(context)
 
+    suspend fun canWrite(): Boolean =
+        availability() == HealthConnectClient.SDK_AVAILABLE &&
+            HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+                .containsAll(HealthConnectPermissions.WRITES)
+
     /** Returns the number of records inserted, or 0 if this measurement was
      *  already written (or has no insertable fields). */
     suspend fun write(m: S400Measurement, profile: UserProfile): Result<Int> {

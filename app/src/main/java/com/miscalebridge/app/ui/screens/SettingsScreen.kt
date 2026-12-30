@@ -33,13 +33,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.miscalebridge.app.profile.ProfileStore
+import com.miscalebridge.app.MiScaleApp
+import com.miscalebridge.app.backup.BackupState
 import com.miscalebridge.app.profile.Sex
 import com.miscalebridge.app.profile.UserProfile
 import kotlinx.coroutines.launch
 
+private const val SAVED = "Saved."
+
 @Composable
-fun SettingsScreen(profileStore: ProfileStore) {
+fun SettingsScreen(app: MiScaleApp, backupPickers: BackupPickers) {
+    val profileStore = app.profileStore
     val scope = rememberCoroutineScope()
     val saved by profileStore.config.collectAsState(initial = null)
 
@@ -52,16 +56,22 @@ fun SettingsScreen(profileStore: ProfileStore) {
     var bindkeyVisible by remember { mutableStateOf(false) }
     var saveResult by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(saved) {
-        saved?.let {
-            if (mac.isEmpty()) mac = it.macAddress
-            if (bindkey.isEmpty()) bindkey = it.bindkeyHex
-            if (heightCm.isEmpty()) heightCm = it.heightCm.toString()
-            if (age.isEmpty()) age = it.age.toString()
-            sex = it.sex
-            profileId = it.profileId.toString()
-        }
+    fun show(profile: UserProfile) {
+        mac = profile.macAddress
+        bindkey = profile.bindkeyHex
+        heightCm = profile.heightCm.toString()
+        age = profile.age.toString()
+        sex = profile.sex
+        profileId = profile.profileId.toString()
+        if (saveResult != SAVED) saveResult = null
     }
+
+    LaunchedEffect(saved) { saved?.let(::show) }
+
+    // Restored settings can equal the saved ones while the form holds unsaved edits.
+    val backupState by app.backupSession.state.collectAsState()
+    val settingsRestored = (backupState as? BackupState.Imported)?.restored?.withSettings == true
+    LaunchedEffect(settingsRestored) { if (settingsRestored) saved?.let(::show) }
 
     Column(
         modifier = Modifier
@@ -138,24 +148,18 @@ fun SettingsScreen(profileStore: ProfileStore) {
                 val h = heightCm.toIntOrNull() ?: 0
                 val a = age.toIntOrNull() ?: 0
                 val pid = profileId.toIntOrNull() ?: 1
-                val problems = buildList {
-                    if (mac.length != 17 || mac.count { it == ':' } != 5) add("MAC must be AA:BB:CC:DD:EE:FF")
-                    if (bindkey.length != 32 || !bindkey.all { it in "0123456789abcdef" })
-                        add("Bindkey must be 32 hex chars")
-                    if (h !in 100..250) add("Height must be 100–250 cm")
-                    if (a !in 5..120) add("Age must be 5–120")
-                    if (pid !in 1..16) add("Profile id must be 1–16")
-                }
+                val profile = UserProfile(
+                    macAddress = mac, bindkeyHex = bindkey,
+                    heightCm = h, age = a, sex = sex, profileId = pid,
+                )
+                val problems = profile.problems()
                 if (problems.isNotEmpty()) {
                     saveResult = problems.joinToString("\n")
                     return@Button
                 }
                 scope.launch {
-                    profileStore.save(UserProfile(
-                        macAddress = mac, bindkeyHex = bindkey,
-                        heightCm = h, age = a, sex = sex, profileId = pid,
-                    ))
-                    saveResult = "Saved."
+                    profileStore.save(profile)
+                    saveResult = SAVED
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -165,7 +169,7 @@ fun SettingsScreen(profileStore: ProfileStore) {
             Text(
                 it,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (it == "Saved.") MaterialTheme.colorScheme.primary
+                color = if (it == SAVED) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error,
             )
         }
@@ -178,6 +182,10 @@ fun SettingsScreen(profileStore: ProfileStore) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        Spacer(Modifier.height(8.dp))
+        SectionLabel("Backup")
+        BackupSection(app, backupPickers)
     }
 }
 

@@ -1,6 +1,7 @@
 package com.miscalebridge.app.profile
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -19,6 +20,28 @@ class ProfileStore(private val ds: DataStore<Preferences>) {
 
     suspend fun save(profile: UserProfile) {
         ds.edit { it[KEY] = Json.encodeToString(profile) }
+    }
+
+    /** The result undoes the save, but keeps a setting that was changed again since. */
+    suspend fun save(profile: UserProfile, autoWrite: Boolean): suspend () -> Unit {
+        lateinit var before: Preferences
+        val after = ds.edit {
+            before = it.toPreferences()
+            it[KEY] = Json.encodeToString(profile)
+            it[AUTO_WRITE] = autoWrite
+        }
+        return {
+            ds.edit {
+                it.putBack(KEY, before, after)
+                it.putBack(AUTO_WRITE, before, after)
+            }
+        }
+    }
+
+    private fun <T> MutablePreferences.putBack(key: Preferences.Key<T>, before: Preferences, after: Preferences) {
+        if (this[key] != after[key]) return
+        val earlier = before[key]
+        if (earlier == null) remove(key) else this[key] = earlier
     }
 
     suspend fun setAutoWrite(enabled: Boolean) {

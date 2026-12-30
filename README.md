@@ -77,6 +77,21 @@ from this app and others; those from another app show its name. It asks for read
 access the first time. You can run it again at any time: weigh-ins received from
 the scale are never overwritten.
 
+## Backup
+
+**Export to file** and **Import from file**, at the bottom of the **Settings**
+tab, save and restore the scale's MAC address and bindkey, your profile, the
+auto-write switch and all weigh-ins.
+
+The file is **not encrypted**: anyone who has it can read your scale's bindkey
+and your weigh-ins.
+
+An import deletes nothing and writes nothing to Health Connect. A weigh-in
+already in the app stays as it is, unless it came from Health Connect and the
+backup has the scale's own reading of it. If the app already has different
+settings, it asks whether to replace them. A file that is damaged or comes from
+a newer version of the app is refused whole.
+
 ## What gets written to Health Connect
 
 Up to six records per weigh-in, all tagged with manufacturer "Xiaomi", model

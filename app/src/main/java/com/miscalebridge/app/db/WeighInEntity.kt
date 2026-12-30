@@ -5,18 +5,17 @@ import androidx.room.Entity
 import com.miscalebridge.app.ble.S400Measurement
 import com.miscalebridge.app.compose.DerivedComposition
 import com.miscalebridge.app.history.MeasurementHistory
+import kotlinx.serialization.Serializable
 import java.time.Instant
 
 /**
- * Flat row schema for one persisted weigh-in. Mirrors [S400Measurement] +
- * [DerivedComposition], plus the Health-Connect write count. We don't store
- * `isLowFrequency` — by the time a row is written, the low-freq pulse (if any)
- * has already been merged into `impedanceLowOhm`.
+ * `isLowFrequency` isn't stored: the low-frequency frame is merged into
+ * `impedanceLowOhm` before a row is written.
  *
- * Primary key matches the dedup key used elsewhere: `(profileId, timestamp)`.
- * A second frame for the same weigh-in upserts the existing row instead of
- * appending — the same behaviour the old in-memory ring had.
+ * A backup file stores each row under these property names, so renaming one
+ * needs a `@SerialName` with the old name.
  */
+@Serializable
 @Entity(tableName = "weigh_ins", primaryKeys = ["profile_id", "timestamp_epoch_sec"])
 data class WeighInEntity(
     @ColumnInfo(name = "profile_id") val profileId: Int,
@@ -54,6 +53,9 @@ data class WeighInEntity(
      *  uninstalled. Nullable for rows we wrote ourselves (UI says "this app"). */
     @ColumnInfo(name = "data_origin_app_label") val dataOriginAppLabel: String? = null,
 )
+
+/** Only a decoded BLE frame carries raw bytes. */
+val WeighInEntity.isFromScale: Boolean get() = rawHex.isNotEmpty()
 
 fun WeighInEntity.toEntry(): MeasurementHistory.Entry {
     val m = S400Measurement(
