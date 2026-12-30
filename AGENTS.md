@@ -65,8 +65,9 @@ empirical calibration.
 
 - **The UI reads `MiScaleApp.latestDerived`** and never calls `computeDerived` from a composable: the
   function logs every input and result, and a recomposition would repeat it.
-- **A new input to `computeDerived` belongs in the `distinctUntilChangedBy` key in `MiScaleApp`.** A
-  change to an input outside the key doesn't recompute the reading on screen.
+- **A new field of the scale's reading that `computeDerived` uses belongs in `readingKey()` in
+  `MiScaleApp`**, or a frame that changes only that field is neither shown nor stored. Height, age and
+  sex are left out on purpose: an edit of the profile applies from the next weigh-in.
 - **History rows store the derived values**, so a change to a formula leaves past weigh-ins as they
   were computed.
 
@@ -92,9 +93,9 @@ empirical calibration.
 
 ## History
 
-- **An empty `rawHex` marks a row as imported.** `HealthConnectImporter`, `MeasurementHistory` and
-  `HistoryScreen` all read it that way, so a row decoded from the scale must keep its raw bytes: an
-  import replaces rows without them and leaves the others alone.
+- **An empty `rawHex` marks a row as imported from Health Connect.** Both imports, from Health Connect
+  and from a file, and the History tab read it that way, so a row decoded from the scale must keep its
+  raw bytes: an import can replace a row without them and leaves the others alone.
 - **Rows are keyed by profile id and time, and the id comes from two places:** the scale's frame for a
   decoded weigh-in, the saved profile for an import. When the two differ, importing the app's own
   records adds a second row for the same weigh-in.
@@ -102,8 +103,10 @@ empirical calibration.
   slightly after the weight. An imported row's BMI uses the height saved at the time of the import.
 - **A schema change needs a version bump and a migration.** There is no destructive fallback, so the
   app crashes on an old database without one, and no schema is exported to test a migration against.
-- Android's own backup includes the history database but not the settings, which hold the bindkey: a
-  new phone needs the scale set up again.
+- Android's own backup includes the history database but not the settings, which hold the bindkey. A
+  file exported from Settings restores both; without one, a new phone needs the scale set up again.
+- **An import from a file writes nothing to Health Connect**, and turns auto-write on only once the app
+  may write there. Without the permission, every write would fail while the switch showed on.
 
 ## Build and test
 
