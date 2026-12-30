@@ -139,21 +139,23 @@ missing it. Battery cost is bounded — the scanner only runs while the
 ## Body composition
 
 All formulas in `compose/BodyComposition.kt`. **Don't rewrite them blindly** —
-the openScale-style "Mi Scale 2" constants we tried first produced LBM ≈ 255 kg
-because the multiplicative chain blows up. The current set is ported from
+the openScale-style "Mi Scale 2" constants we tried first produced an LBM far
+above body weight because the multiplicative chain blows up. The current set is
+ported from
 [dckiller51/bodymiscale](https://github.com/dckiller51/bodymiscale)'s S400 mode
-(Apache 2.0; attribute in file header). Validated on real S400 data:
+(Apache 2.0; attribute in file header). Differences from Xiaomi Home for the
+same weigh-in:
 
-| Metric | Sun ref → ours vs Xiaomi Home |
+| Metric | Ours compared with Xiaomi Home |
 |---|---|
-| BMI | 27.5 / 27.5 ✓ |
-| Body fat % | 25.4 / 24.6 (Δ +0.8 pp) ✓ |
-| Water | 42.3 kg / 41.8 kg ✓ |
-| Bone | 2.91 kg / 3 kg ✓ |
-| BMR | 1621 / 1634 kcal ✓ |
-| SMM | 35.1 / 30.1 (Δ +5 kg — Janssen overshoots foot-to-foot) ✗ |
-| Visceral | 13 / 10 (different Zepp generation) ✗ |
-| Protein | 11.25 / 12.9 kg (different formula) ✗ |
+| BMI | same ✓ |
+| Body fat % | within 1 pp ✓ |
+| Water | within 2 % ✓ |
+| Bone | within 5 % ✓ |
+| BMR | within 2 % ✓ |
+| SMM | about 5 kg higher (Janssen overshoots foot-to-foot) ✗ |
+| Visceral | about 3 points higher (different Zepp generation) ✗ |
+| Protein | 10–15 % lower (different formula) ✗ |
 
 The three failing metrics are **only shown in the UI**, never written to HC
 (see "Health Connect" below). Don't add corrections unless the user explicitly

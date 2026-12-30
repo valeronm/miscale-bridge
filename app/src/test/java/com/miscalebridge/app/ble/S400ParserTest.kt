@@ -13,10 +13,9 @@ class S400ParserTest {
         byteArrayOf(profileId.toByte()) + packed.toLeBytes(4) + epoch.toLeBytes(4)
 
     @Test fun `weight only frame`() {
-        // weight = 773 (=77.3 kg), hr = 0 (sentinel), imp = 0
-        val m = S400Parser.parse(body(profileId = 2, packed = 773L, epoch = 1700000000L))
+        val m = S400Parser.parse(body(profileId = 2, packed = 654L, epoch = 1700000000L))
         assertNotNull(m)
-        assertEquals(77.3, m!!.weightKg, 0.0001)
+        assertEquals(65.4, m!!.weightKg, 0.0001)
         assertNull(m.heartRateBpm)
         assertNull(m.impedanceOhm)
         assertEquals(2, m.profileId)
@@ -24,10 +23,9 @@ class S400ParserTest {
     }
 
     @Test fun `weight plus hr plus impedance`() {
-        // weight = 773, hr_raw = 25 (=> 75 bpm), imp = 5000 (500 Ω)
-        val packed = 773L or (25L shl 11) or (5000L shl 18)
+        val packed = 654L or (25L shl 11) or (5000L shl 18)
         val m = S400Parser.parse(body(profileId = 1, packed = packed, epoch = 1700000000L))!!
-        assertEquals(77.3, m.weightKg, 0.0001)
+        assertEquals(65.4, m.weightKg, 0.0001)
         assertEquals(75, m.heartRateBpm)
         assertEquals(500.0, m.impedanceOhm!!, 0.0001)
         assertEquals(false, m.isLowFrequency)
@@ -45,14 +43,14 @@ class S400ParserTest {
         assertEquals(true, m.isLowFrequency)
     }
 
-    @Test fun `real captured frame 71 round-trip`() {
-        // From a real device capture: decrypted payload, TLV-wrapped 12 bytes.
-        val raw = "166e090205fb0300f125126a".decodeHex()
+    @Test fun `made-up tlv hex frame with heart rate sentinel`() {
+        // Made-up decrypted payload, not a device capture.
+        val raw = "166e09038efa030000f15365".decodeHex()
         val m = S400Parser.parse(raw)!!
-        assertEquals(2, m.profileId)
-        assertEquals(77.3, m.weightKg, 0.0001)
-        assertNull(m.heartRateBpm)             // hr_raw = 127 sentinel
-        assertNull(m.impedanceOhm)              // imp_raw = 0
+        assertEquals(3, m.profileId)
+        assertEquals(65.4, m.weightKg, 0.0001)
+        assertNull(m.heartRateBpm)
+        assertNull(m.impedanceOhm)
     }
 
     @Test fun `tlv wrapper is stripped`() {
