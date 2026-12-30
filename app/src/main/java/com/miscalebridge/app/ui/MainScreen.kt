@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -20,7 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,16 +31,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.miscalebridge.app.MiScaleApp
 import com.miscalebridge.app.ble.ScaleScanner
+import com.miscalebridge.app.ble.weighInKey
 import com.miscalebridge.app.ui.screens.BackupPrompts
 import com.miscalebridge.app.ui.screens.HistoryScreen
 import com.miscalebridge.app.ui.screens.NowScreen
 import com.miscalebridge.app.ui.screens.SettingsScreen
 import com.miscalebridge.app.ui.screens.rememberBackupPickers
+import java.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(app: MiScaleApp) {
-    var current by remember { mutableStateOf(Tab.NOW) }
+    var current by rememberSaveable { mutableStateOf(Tab.NOW) }
+    var openWeighIn by rememberSaveable { mutableStateOf<Pair<Int, Instant>?>(null) }
+    val entries by app.history.entries.collectAsState()
+    val openEntry = openWeighIn
+        ?.takeIf { current == Tab.HISTORY }
+        ?.let { key -> entries.find { it.measurement.weighInKey == key } }
     val backupPickers = rememberBackupPickers(app.backupSession)
     BackupPrompts(app.backupSession)
     val scanStatus by app.scanController.status.collectAsState()
@@ -45,7 +55,14 @@ fun MainScreen(app: MiScaleApp) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(current.label) },
+                title = { Text(if (openEntry != null) "Weigh-in" else current.label) },
+                navigationIcon = {
+                    if (openEntry != null) {
+                        IconButton(onClick = { openWeighIn = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
                 actions = {
                     StatusDot(scanStatus)
                     Spacer(Modifier.size(12.dp))
@@ -61,6 +78,7 @@ fun MainScreen(app: MiScaleApp) {
                         onClick = {
                             // A rotation disposes Settings too, before the user has read the result.
                             if (current == Tab.SETTINGS && tab != current) app.backupSession.resultSeen()
+                            openWeighIn = null
                             current = tab
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -77,7 +95,13 @@ fun MainScreen(app: MiScaleApp) {
                     profileStore = app.profileStore,
                     onOpenSettings = { current = Tab.SETTINGS },
                 )
-                Tab.HISTORY -> HistoryScreen(history = app.history, app = app)
+                Tab.HISTORY -> HistoryScreen(
+                    entries = entries,
+                    app = app,
+                    openEntry = openEntry,
+                    onOpen = { openWeighIn = it },
+                    onClose = { openWeighIn = null },
+                )
                 Tab.SETTINGS -> SettingsScreen(app = app, backupPickers = backupPickers)
             }
         }

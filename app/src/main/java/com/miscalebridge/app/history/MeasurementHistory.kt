@@ -32,12 +32,16 @@ class MeasurementHistory(
         val writtenRecordCount: Int,
         /** Source package (our own for scale-decoded; the writer's for HC imports). */
         val dataOriginPackageName: String? = null,
-        /** Human-readable app label snapshot; null = fall back to package name or "this app". */
+        /** The app's label as it was at import. */
         val dataOriginAppLabel: String? = null,
     ) {
         /** An empty `rawHex` marks a row imported from Health Connect. */
+        val isImported: Boolean get() = measurement.rawHex.isEmpty()
+
+        val originName: String? get() = dataOriginAppLabel ?: dataOriginPackageName
+
         val isInHealthConnect: Boolean
-            get() = writtenRecordCount > 0 || measurement.rawHex.isEmpty()
+            get() = writtenRecordCount > 0 || isImported
     }
 
     val entries: StateFlow<List<Entry>> = dao.observeAll()

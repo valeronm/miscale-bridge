@@ -15,6 +15,11 @@ fun Int.f(): String = String.format(Locale.US, "%d", this)
 private val DATE_FMT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d  HH:mm").withZone(ZoneId.systemDefault())
 
+private val EXACT_FMT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE, MMM d, yyyy  HH:mm:ss").withZone(ZoneId.systemDefault())
+
+fun Instant.exact(): String = EXACT_FMT.format(this)
+
 /** Render a measurement timestamp as "just now" / "5 min ago" / "May 24  12:08". */
 fun Instant.relative(now: Instant = Instant.now()): String {
     val delta = Duration.between(this, now)

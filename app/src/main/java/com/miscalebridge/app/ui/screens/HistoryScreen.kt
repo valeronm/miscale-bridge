@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Check
@@ -27,7 +28,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,21 +42,30 @@ import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import com.miscalebridge.app.MiScaleApp
+import com.miscalebridge.app.ble.weighInKey
 import com.miscalebridge.app.health.HealthConnectImporter
 import com.miscalebridge.app.health.HealthConnectPermissions
 import com.miscalebridge.app.history.MeasurementHistory
 import com.miscalebridge.app.ui.f
 import com.miscalebridge.app.ui.relative
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 @Composable
-fun HistoryScreen(history: MeasurementHistory, app: MiScaleApp) {
-    val entries by history.entries.collectAsState()
+fun HistoryScreen(
+    entries: List<MeasurementHistory.Entry>,
+    app: MiScaleApp,
+    openEntry: MeasurementHistory.Entry?,
+    onOpen: (Pair<Int, Instant>) -> Unit,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ownPackage = context.packageName
     val snackbar = remember { SnackbarHostState() }
     var importing by remember { mutableStateOf(false) }
+    // The scroll position has to survive an open weigh-in, which takes the list off the screen.
+    val listState = rememberLazyListState()
 
     val hcReadLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
@@ -82,7 +91,9 @@ fun HistoryScreen(history: MeasurementHistory, app: MiScaleApp) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        if (openEntry != null) {
+            WeighInPage(openEntry, ownPackage, onClose = onClose)
+        } else Column(modifier = Modifier.fillMaxSize()) {
             ImportBar(importing = importing, onImport = onImport)
             HorizontalDivider()
             if (entries.isEmpty()) {
@@ -101,14 +112,15 @@ fun HistoryScreen(history: MeasurementHistory, app: MiScaleApp) {
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(
                         entries,
-                        key = { it.measurement.profileId to it.measurement.timestamp },
+                        key = { it.measurement.weighInKey },
                     ) { e ->
-                        TimestampedCard(entry = e, ownPackage = ownPackage)
+                        TimestampedCard(entry = e, ownPackage = ownPackage, onClick = { onOpen(e.measurement.weighInKey) })
                     }
                 }
             }
@@ -172,9 +184,8 @@ private fun runImport(
     }
 }
 
-/** Centered timestamp heading above the card, journal-style. */
 @Composable
-private fun TimestampedCard(entry: MeasurementHistory.Entry, ownPackage: String) {
+private fun TimestampedCard(entry: MeasurementHistory.Entry, ownPackage: String, onClick: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             entry.measurement.timestamp.relative(),
@@ -183,7 +194,7 @@ private fun TimestampedCard(entry: MeasurementHistory.Entry, ownPackage: String)
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             textAlign = TextAlign.Center,
         )
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -216,26 +227,15 @@ private fun TimestampedCard(entry: MeasurementHistory.Entry, ownPackage: String)
     }
 }
 
-/**
- * Three states, two glyphs, one absence:
- *   - imported from HC → source app label + download arrow ("Fitbit ↓")
- *   - scale-decoded and saved to HC → check (we own it AND it's synced)
- *   - scale-decoded, not in HC → nothing (absence = local only)
- * The source label is omitted for imports that came from our own package
- * (i.e., re-import of our own historical writes) — would be redundant.
- */
 @Composable
 private fun HealthConnectStatusBadge(
     entry: MeasurementHistory.Entry,
     ownPackage: String,
 ) {
-    val isImported = entry.measurement.rawHex.isEmpty()
     when {
-        isImported -> {
-            val pkg = entry.dataOriginPackageName
-            val labelText = if (pkg != null && pkg != ownPackage) {
-                entry.dataOriginAppLabel ?: pkg
-            } else null
+        entry.isImported -> {
+            // This app's own name would be redundant in its own history.
+            val labelText = entry.originName.takeIf { entry.dataOriginPackageName != ownPackage }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (labelText != null) {
                     Text(
@@ -259,6 +259,5 @@ private fun HealthConnectStatusBadge(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
         )
-        // else: local-only; absence is the indicator.
     }
 }

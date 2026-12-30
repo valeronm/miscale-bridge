@@ -76,7 +76,8 @@ correct the profile id in Settings; that applies from the next weigh-in.
 
 Open Health Connect to see your weight history accumulate. The **History** tab
 in MiScale Bridge keeps every weigh-in of your profile, whether or not it was
-written to Health Connect.
+written to Health Connect. Tap one to see all its values, its exact time and where
+it came from.
 
 **Import** on the History tab adds the weigh-ins already in Health Connect,
 from this app and others; those from another app show its name. It asks for read

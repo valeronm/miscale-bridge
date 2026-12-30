@@ -35,9 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import com.miscalebridge.app.MiScaleApp
@@ -105,20 +103,7 @@ fun NowScreen(
             weighIns.skippedProfileId?.let { SkippedNotice(sent = it, saved = weighIns.savedProfileId) }
             if (derivedPair != null) {
             val (m, derived) = derivedPair!!
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    "${m.weightKg.f(1)} kg",
-                    fontSize = 56.sp,
-                    fontWeight = FontWeight.Light,
-                )
-                Text(
-                    "BMI ${derived.bmi.f(1)}  ·  ${m.timestamp.relative()}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            ReadingHeadline(m, derived, time = m.timestamp.relative()) {
                 if (status == ScaleScanner.Status.MEASURING) {
                     Spacer(Modifier.height(8.dp))
                     AssistChip(
@@ -134,39 +119,7 @@ fun NowScreen(
             }
             Spacer(Modifier.height(8.dp))
 
-            Section("Body composition") {
-                derived.bodyFatPercent?.let {
-                    val fatKg = m.weightKg * it / 100.0
-                    MetricRow("Body fat", "${it.f(1)} %", "${fatKg.f(1)} kg")
-                }
-                derived.leanBodyMassKg?.let { MetricRow("Lean mass", "${it.f(1)} kg") }
-                derived.waterPercent?.let { wp ->
-                    derived.bodyWaterKg?.let { wk ->
-                        MetricRow("Water", "${wp.f(1)} %", "${wk.f(1)} kg")
-                    }
-                }
-                derived.boneMassKg?.let { MetricRow("Bone", "${it.f(2)} kg") }
-                derived.skeletalMuscleMassKg?.let { MetricRow("Muscle (SMM)", "${it.f(1)} kg") }
-                derived.proteinPercent?.let { MetricRow("Protein", "${it.f(1)} %") }
-                derived.visceralFatRating?.let { MetricRow("Visceral fat", it.f(0)) }
-                derived.bmrKcal?.let { MetricRow("BMR", "${it.f(0)} kcal/day") }
-            }
-
-            if (derived.ecwKg != null) {
-                Section("Water compartments") {
-                    MetricRow("Extracellular (ECW)", "${derived.ecwKg.f(1)} L")
-                    derived.icwKg?.let { MetricRow("Intracellular (ICW)", "${it.f(1)} L") }
-                    derived.bcmKg?.let { MetricRow("Body cell mass", "${it.f(1)} kg") }
-                    derived.ecwTbwRatioPct?.let {
-                        MetricRow("ECW / TBW", "${it.f(1)} %")
-                    }
-                }
-            }
-
-            Section("Impedance") {
-                m.impedanceOhm?.let { MetricRow("50 kHz", "${it.f(1)} Ω") }
-                m.impedanceLowOhm?.let { MetricRow("250 kHz", "${it.f(1)} Ω") }
-            }
+            readingSections(m, derived).forEach { Section(it) }
         } else if (config == null || !bleGranted) {
             SetupState(
                 profileMissing = config == null,
@@ -272,37 +225,6 @@ private fun SkippedNotice(sent: Int, saved: Int?) {
             Text(
                 "The scale sent it for profile $sent. The profile id in Settings is $saved.",
                 style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            title.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
-        content()
-    }
-}
-
-@Composable
-private fun MetricRow(label: String, value: String, trailing: String? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
-        if (trailing != null) {
-            Text(
-                "  ·  $trailing",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
