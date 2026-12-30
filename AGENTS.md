@@ -19,6 +19,8 @@ could change it. `MiBeaconDecryptor` documents the frame layout and `S400Parser`
 - **One weigh-in arrives in more than one frame.** After the main reading, the scale sends a second
   impedance with weight and heart rate at zero. `WeighIns` merges it into the main reading;
   published on its own, it would show a weight of 0 kg.
+- **The scale sometimes sends an encrypted message with no weight and no impedance.** It carries a valid
+  time and either the user's profile id or 0, so it looks like a weigh-in. `WeighIns` ignores it.
 - **The "low" impedance is the higher frequency.** The name comes from xiaomi-ble, which labels the
   channels by value. `BodyComposition.kt` explains the physics and sorts the two values, so nothing
   relies on which field a value arrived in.

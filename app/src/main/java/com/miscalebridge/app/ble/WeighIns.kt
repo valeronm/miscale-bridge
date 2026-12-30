@@ -16,6 +16,8 @@ data class WeighIns(
         if (id == savedProfileId) this else copy(savedProfileId = id, skippedProfileId = null)
 
     fun receiving(frame: S400Measurement): WeighIns = when {
+        // The scale sometimes sends a frame with neither a weight nor an impedance.
+        frame.weightKg == 0.0 && !frame.isLowFrequency -> this
         frame.weighInKey == reading?.weighInKey -> copy(reading = reading.completedBy(frame))
         // Without its main frame, a second impedance has no weight to go with.
         frame.isLowFrequency || frame.weighInKey == lastSkipped -> this

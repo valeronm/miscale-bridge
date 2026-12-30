@@ -2,6 +2,8 @@ package com.miscalebridge.app.ble
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.Instant
 
 class WeighInsTest {
@@ -84,9 +86,26 @@ class WeighInsTest {
         assertEquals(null, after.skippedProfileId)
     }
 
+    @Test fun aFrameWithNeitherWeightNorImpedanceChangesNothing() {
+        val empties = listOf(
+            empty(profileId = 1, at = mine.timestamp),
+            empty(profileId = 1, at = myNext.timestamp),
+            empty(profileId = 0, at = myNext.timestamp),
+        )
+        for (before in listOf(start, start.receiving(mine), start.receiving(mine, other))) {
+            for (empty in empties) assertEquals(before, before.receiving(empty))
+        }
+    }
+
     private fun WeighIns.receiving(vararg frames: S400Measurement) = frames.fold(this) { state, f -> state.receiving(f) }
 
     private fun second(main: S400Measurement) = main.copy(
         weightKg = 0.0, heartRateBpm = null, impedanceOhm = null, impedanceLowOhm = 500.0, isLowFrequency = true,
     )
+
+    private fun empty(profileId: Int, at: Instant): S400Measurement {
+        val body = ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN)
+            .put(profileId.toByte()).putInt(0).putInt(at.epochSecond.toInt())
+        return S400Parser.parse(body.array())!!
+    }
 }
