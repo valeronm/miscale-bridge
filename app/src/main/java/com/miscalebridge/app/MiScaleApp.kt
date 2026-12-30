@@ -8,9 +8,11 @@ import com.miscalebridge.app.backup.BackupSession
 import com.miscalebridge.app.ble.S400Measurement
 import com.miscalebridge.app.ble.ScaleScanner
 import com.miscalebridge.app.ble.ScanController
+import com.miscalebridge.app.ble.weighInKey
 import com.miscalebridge.app.compose.DerivedComposition
 import com.miscalebridge.app.compose.computeDerived
 import com.miscalebridge.app.db.AppDatabase
+import com.miscalebridge.app.health.AutoWriteGate
 import com.miscalebridge.app.health.HealthConnectImporter
 import com.miscalebridge.app.health.HealthConnectWriter
 import com.miscalebridge.app.history.MeasurementHistory
@@ -66,6 +68,7 @@ class MiScaleApp : Application() {
         appScope.launch(Dispatchers.Main) { scanController.run() }
 
         appScope.launch {
+            val autoWriteGate = AutoWriteGate()
             combine(
                 scanController.latestMeasurement,
                 profileStore.config,
@@ -85,7 +88,7 @@ class MiScaleApp : Application() {
                     _latestDerived.value = m to derived
                     // A profile change alone must not write the reading on screen again.
                     if (!isNewReading) return@collect
-                    val written = if (auto) {
+                    val written = if (autoWriteGate.allows(m, auto)) {
                         healthWriter.write(m, p).getOrDefault(0)
                     } else 0
                     history.add(
@@ -104,8 +107,10 @@ class MiScaleApp : Application() {
      *  Health Connect. */
     fun saveToHealthConnect(m: S400Measurement, profile: UserProfile) {
         appScope.launch {
-            val written = healthWriter.write(m, profile).getOrDefault(0)
-            if (written > 0) history.markWritten(m, written)
+            // The second impedance can arrive while the user decides, and healthWriter writes a weigh-in only once.
+            val newest = scanController.latestMeasurement.value?.takeIf { it.weighInKey == m.weighInKey } ?: m
+            val written = healthWriter.write(newest, profile).getOrDefault(0)
+            if (written > 0) history.markWritten(newest, written)
         }
     }
 }

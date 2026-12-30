@@ -71,18 +71,17 @@ fun NowScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { app.scanController.refreshPermission() }
 
-    // Health Connect permission request — only invoked when the user toggles
-    // the auto-write switch ON without having previously granted access.
     val hcLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
         if (granted.containsAll(HealthConnectPermissions.WRITES)) {
-            scope.launch { profileStore.setAutoWrite(true) }
-            // Surface a confirm dialog for the already-visible reading,
-            // if any — never write it silently behind the user's back.
-            pendingOneShot = measurement
+            scope.launch {
+                profileStore.setAutoWrite(true)
+                // Read after the switch is stored, or a weigh-in arriving in between is neither written nor
+                // asked about.
+                pendingOneShot = measurement
+            }
         }
-        // Partial / denied → leave autoWrite as it was (false).
     }
 
     val view = LocalView.current

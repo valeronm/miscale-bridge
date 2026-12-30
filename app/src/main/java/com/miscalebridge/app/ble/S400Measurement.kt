@@ -22,10 +22,12 @@ data class S400Measurement(
     val rawHex: String,
 )
 
+val S400Measurement.weighInKey: Pair<Int, Instant> get() = profileId to timestamp
+
 /** A restarted scan can receive the main frame again, which lacks the second impedance that [shown] already has. */
 fun S400Measurement.keepingSecondImpedance(shown: S400Measurement?): S400Measurement =
     if (shown != null && shown.copy(impedanceLowOhm = null) == this) shown else this
 
 /** A restarted scan has no [lastMain], but [shown] can be the reading this second-impedance frame completes. */
 fun S400Measurement.mainReading(lastMain: S400Measurement?, shown: S400Measurement?): S400Measurement? =
-    lastMain ?: shown?.takeIf { it.profileId == profileId && it.timestamp == timestamp }
+    lastMain ?: shown?.takeIf { it.weighInKey == weighInKey }

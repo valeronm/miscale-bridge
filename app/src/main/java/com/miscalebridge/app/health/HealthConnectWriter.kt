@@ -16,6 +16,7 @@ import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Power
 import com.miscalebridge.app.ble.S400Measurement
+import com.miscalebridge.app.ble.weighInKey
 import com.miscalebridge.app.compose.computeDerived
 import com.miscalebridge.app.profile.UserProfile
 import java.time.Instant
@@ -36,7 +37,7 @@ class HealthConnectWriter(private val context: Context) {
 
     /** Returns the number of records inserted, 0 if this weigh-in was already written. */
     suspend fun write(m: S400Measurement, profile: UserProfile): Result<Int> {
-        val key = m.profileId to m.timestamp
+        val key = m.weighInKey
         if (!written.add(key)) {
             Log.i(TAG, "skip duplicate write for profile=${m.profileId} ts=${m.timestamp}")
             return Result.success(0)
