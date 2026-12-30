@@ -31,10 +31,6 @@ interface WeighInDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<WeighInEntity>)
 
-    /** Returns the new row id, or -1L if the (profileId, timestamp) row already existed. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertIfMissing(entity: WeighInEntity): Long
-
     @Query("SELECT * FROM weigh_ins WHERE profile_id = :profileId AND timestamp_epoch_sec = :timestampEpochSec LIMIT 1")
     suspend fun findByKey(profileId: Int, timestampEpochSec: Long): WeighInEntity?
 
