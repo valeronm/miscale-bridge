@@ -150,7 +150,7 @@ private fun runImport(
         setImporting(false)
         result.fold(
             onSuccess = { s ->
-                val touched = s.newlyImported + s.refreshed
+                val touched = s.newlyImported + s.refreshed + s.linked
                 val msg = when {
                     s.totalReadFromHealthConnect == 0 -> "No records in Health Connect to import."
                     touched == 0 -> "Already up to date (${s.totalReadFromHealthConnect} HC record(s), " +
@@ -158,6 +158,7 @@ private fun runImport(
                     else -> buildString {
                         append("Imported ${s.newlyImported} new")
                         if (s.refreshed > 0) append(", refreshed ${s.refreshed}")
+                        if (s.linked > 0) append(", linked ${s.linked}")
                         if (s.preservedScaleDecoded > 0) append(", preserved ${s.preservedScaleDecoded} scale-decoded")
                         append(" of ${s.totalReadFromHealthConnect}.")
                     }

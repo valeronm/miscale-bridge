@@ -34,6 +34,9 @@ interface WeighInDao {
     @Query("SELECT * FROM weigh_ins WHERE profile_id = :profileId AND timestamp_epoch_sec = :timestampEpochSec LIMIT 1")
     suspend fun findByKey(profileId: Int, timestampEpochSec: Long): WeighInEntity?
 
+    @Query("SELECT * FROM weigh_ins WHERE timestamp_epoch_sec = :timestampEpochSec")
+    suspend fun findByTime(timestampEpochSec: Long): List<WeighInEntity>
+
     @Query("DELETE FROM weigh_ins")
     suspend fun clear()
 }

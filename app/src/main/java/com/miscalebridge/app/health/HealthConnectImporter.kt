@@ -15,7 +15,6 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.miscalebridge.app.db.WeighInDao
 import com.miscalebridge.app.db.WeighInEntity
-import com.miscalebridge.app.db.isFromScale
 import com.miscalebridge.app.profile.ProfileStore
 import com.miscalebridge.app.profile.UserProfile
 import kotlinx.coroutines.flow.first
@@ -26,8 +25,7 @@ import kotlin.reflect.KClass
  * Imports the weigh-ins of every app that wrote to Health Connect, this one
  * included.
  *
- * Safe to run again: rows are keyed on (profileId, timestamp), and a rerun
- * replaces only rows that an earlier import added.
+ * Safe to run again: the only rows it replaces are those an earlier import added.
  */
 class HealthConnectImporter(
     private val context: Context,
@@ -40,8 +38,10 @@ class HealthConnectImporter(
         val newlyImported: Int,
         /** Existing imported rows replaced by the fresher HC version. */
         val refreshed: Int,
-        /** Scale-decoded rows preserved as-is at the same PK. */
+        /** Records whose scale-decoded row was left as it is. */
         val preservedScaleDecoded: Int,
+        /** Scale-decoded rows that got their Health Connect mark from this import. */
+        val linked: Int,
     )
 
     suspend fun import(): Result<Summary> = runCatching {
@@ -61,8 +61,7 @@ class HealthConnectImporter(
             "lean=${leans.size} water=${waters.size} bone=${bones.size} bmr=${bmrs.size}")
 
         val labelCache = mutableMapOf<String, String?>()
-        // Track join hit counts so a future weight-only result is diagnosable
-        // from logcat without re-running with extra logging.
+        // Logged so that a weight-only row can be diagnosed from logcat.
         var matchedBodyFat = 0
         var matchedLean = 0
         var matchedWater = 0
@@ -71,6 +70,7 @@ class HealthConnectImporter(
         var newlyImported = 0
         var refreshed = 0
         var preservedScaleDecoded = 0
+        var linked = 0
         for (w in weights) {
             val ts = w.time
             val pkg = w.metadata.dataOrigin.packageName
@@ -115,30 +115,37 @@ class HealthConnectImporter(
                 dataOriginPackageName = pkg,
                 dataOriginAppLabel = label,
             )
-            // An earlier import can lack body composition that Health Connect has now; a scale reading is fuller than
-            // any import.
-            val existing = dao.findByKey(profile.profileId, ts.epochSecond)
-            when {
-                existing == null -> {
+            val step = importStep(
+                storedAtThatSecond = dao.findByTime(ts.epochSecond),
+                profileId = profile.profileId,
+                writtenByThisApp = pkg == context.packageName,
+            )
+            when (step) {
+                ImportStep.Add -> {
                     dao.upsert(entity)
                     newlyImported++
                 }
-                existing.isFromScale -> preservedScaleDecoded++
-                else -> {
+                ImportStep.Refresh -> {
                     dao.upsert(entity)
                     refreshed++
+                }
+                ImportStep.Keep -> preservedScaleDecoded++
+                is ImportStep.Link -> {
+                    step.unmarked.forEach { dao.setWrittenRecordCount(it.profileId, it.timestampEpochSec, 1) }
+                    linked += step.unmarked.size
                 }
             }
         }
         Log.i(TAG, "joined per ${weights.size} weight(s): bodyFat=$matchedBodyFat " +
             "lean=$matchedLean water=$matchedWater bone=$matchedBone bmr=$matchedBmr")
         Log.i(TAG, "import done: new=$newlyImported refreshed=$refreshed " +
-            "preserved=$preservedScaleDecoded of ${weights.size} HC weigh-in(s)")
+            "preserved=$preservedScaleDecoded linked=$linked of ${weights.size} HC weigh-in(s)")
         Summary(
             totalReadFromHealthConnect = weights.size,
             newlyImported = newlyImported,
             refreshed = refreshed,
             preservedScaleDecoded = preservedScaleDecoded,
+            linked = linked,
         )
     }.onFailure { Log.w(TAG, "import failed", it) }
 

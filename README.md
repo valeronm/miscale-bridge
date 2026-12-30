@@ -81,7 +81,8 @@ written to Health Connect.
 **Import** on the History tab adds the weigh-ins already in Health Connect,
 from this app and others; those from another app show its name. It asks for read
 access the first time. You can run it again at any time: weigh-ins received from
-the scale are never overwritten.
+the scale are never overwritten. One that this app had saved to Health Connect
+gets its check mark if it was missing.
 
 ## Backup
 

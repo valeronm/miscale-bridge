@@ -100,8 +100,11 @@ empirical calibration.
   raw bytes: an import can replace a row without them and leaves the others alone.
 - **Rows are keyed by profile id and time, and the id comes from two places:** the scale's frame for a
   decoded weigh-in, the saved profile for an import. The two differ for weigh-ins stored before the
-  saved id was changed, or before the app skipped other profiles: importing the app's own records then
-  adds a second row for the same weigh-in.
+  saved id was changed, or before the app skipped other profiles. The import therefore looks for the
+  scale's reading of one of the app's own records by exact time alone, whatever its id.
+- **Only the app's own records mark a scale reading as saved.** Another app's record with a
+  close time and the same weight stays a row of its own, because a wrong guess would hide a real entry.
+  The import never removes a mark.
 - **Imported records are joined by nearest time**, because other apps write body fat and the rest
   slightly after the weight. An imported row's BMI uses the height saved at the time of the import.
 - **A schema change needs a version bump and a migration.** There is no destructive fallback, so the
