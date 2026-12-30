@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -57,7 +58,7 @@ fun NowScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config by profileStore.config.collectAsState(initial = null)
-    val measurement by app.scanController.latestMeasurement.collectAsState()
+    val weighIns by app.scanController.weighIns.collectAsState()
     val derivedPair by app.latestDerived.collectAsState()
     val status by app.scanController.status.collectAsState()
     val autoWriteOn by profileStore.autoWrite.collectAsState(initial = false)
@@ -79,7 +80,7 @@ fun NowScreen(
                 profileStore.setAutoWrite(true)
                 // Read after the switch is stored, or a weigh-in arriving in between is neither written nor
                 // asked about.
-                pendingOneShot = measurement
+                pendingOneShot = weighIns.reading
             }
         }
     }
@@ -101,6 +102,7 @@ fun NowScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            weighIns.skippedProfileId?.let { SkippedNotice(sent = it, saved = weighIns.savedProfileId) }
             if (derivedPair != null) {
             val (m, derived) = derivedPair!!
             Column(
@@ -228,7 +230,7 @@ fun NowScreen(
                             .getGrantedPermissions()
                         if (granted.containsAll(HealthConnectPermissions.WRITES)) {
                             profileStore.setAutoWrite(true)
-                            pendingOneShot = measurement
+                            pendingOneShot = weighIns.reading
                         } else {
                             hcLauncher.launch(HealthConnectPermissions.WRITES)
                         }
@@ -259,6 +261,19 @@ fun NowScreen(
                 TextButton(onClick = { pendingOneShot = null }) { Text("Skip") }
             },
         )
+    }
+}
+
+@Composable
+private fun SkippedNotice(sent: Int, saved: Int?) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Weigh-in skipped", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "The scale sent it for profile $sent. The profile id in Settings is $saved.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 

@@ -17,15 +17,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 
 /** Use it on the main thread, where frames arrive. */
 class ScanController(
     private val context: Context,
     private val scanner: ScaleScanner,
-    private val profile: Flow<UserProfile?>,
+    profile: Flow<UserProfile?>,
 ) {
     val status: StateFlow<ScaleScanner.Status> = scanner.status
-    val latestMeasurement: StateFlow<S400Measurement?> = scanner.latestMeasurement
+    val weighIns: StateFlow<WeighIns> = scanner.weighIns
+
+    /** The scanner needs the profile id before a scan starts, and a new id doesn't restart the scan. */
+    private val profile = profile.onEach { scanner.setSavedProfile(it?.profileId) }
 
     private val _scanWanted = MutableStateFlow(false)
     /** Also true while the start waits, when [status] is still idle. */

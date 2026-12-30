@@ -17,7 +17,7 @@ could change it. `MiBeaconDecryptor` documents the frame layout and `S400Parser`
   frames, and `parseFrame` fills the missing field with zeros. A nonce built from that field fails
   with `mac check in CCM failed`, the same error a wrong bindkey gives.
 - **One weigh-in arrives in more than one frame.** After the main reading, the scale sends a second
-  impedance with weight and heart rate at zero. `ScaleScanner` merges it into the main reading;
+  impedance with weight and heart rate at zero. `WeighIns` merges it into the main reading;
   published on its own, it would show a weight of 0 kg.
 - **The "low" impedance is the higher frequency.** The name comes from xiaomi-ble, which labels the
   channels by value. `BodyComposition.kt` explains the physics and sorts the two values, so nothing
@@ -97,8 +97,9 @@ empirical calibration.
   and from a file, and the History tab read it that way, so a row decoded from the scale must keep its
   raw bytes: an import can replace a row without them and leaves the others alone.
 - **Rows are keyed by profile id and time, and the id comes from two places:** the scale's frame for a
-  decoded weigh-in, the saved profile for an import. When the two differ, importing the app's own
-  records adds a second row for the same weigh-in.
+  decoded weigh-in, the saved profile for an import. The two differ for weigh-ins stored before the
+  saved id was changed, or before the app skipped other profiles: importing the app's own records then
+  adds a second row for the same weigh-in.
 - **Imported records are joined by nearest time**, because other apps write body fat and the rest
   slightly after the weight. An imported row's BMI uses the height saved at the time of the import.
 - **A schema change needs a version bump and a migration.** There is no destructive fallback, so the
@@ -125,8 +126,8 @@ empirical calibration.
 
 - **No foreground service.** The intended use is to open the app, step on the scale and watch the
   result. The scan stops when the app leaves the screen.
-- **One profile.** The scale's profile id is stored with each measurement but doesn't select a
-  different person's settings or Health Connect records.
+- **One profile.** The app skips a weigh-in whose profile id differs from the saved one, and the Now
+  tab shows both numbers, so a wrong one in Settings is noticed. `WeighIns` alone decides this.
 - **No Play Store release.** The manifest does what a side-loaded app needs; `README.md` lists what the
   store would also require.
 

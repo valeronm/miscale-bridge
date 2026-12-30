@@ -70,10 +70,10 @@ class MiScaleApp : Application() {
         appScope.launch {
             val autoWriteGate = AutoWriteGate()
             combine(
-                scanController.latestMeasurement,
+                scanController.weighIns,
                 profileStore.config,
                 profileStore.autoWrite,
-            ) { m, p, auto -> Triple(m, p, auto) }
+            ) { weighIns, p, auto -> Triple(weighIns.reading, p, auto) }
                 .distinctUntilChangedBy { (m, p, _) ->
                     // Auto-write is left out: saving the reading already on screen needs the user's confirmation.
                     m?.readingKey() to p?.profileId
@@ -108,7 +108,7 @@ class MiScaleApp : Application() {
     fun saveToHealthConnect(m: S400Measurement, profile: UserProfile) {
         appScope.launch {
             // The second impedance can arrive while the user decides, and healthWriter writes a weigh-in only once.
-            val newest = scanController.latestMeasurement.value?.takeIf { it.weighInKey == m.weighInKey } ?: m
+            val newest = scanController.weighIns.value.reading?.takeIf { it.weighInKey == m.weighInKey } ?: m
             val written = healthWriter.write(newest, profile).getOrDefault(0)
             if (written > 0) history.markWritten(newest, written)
         }

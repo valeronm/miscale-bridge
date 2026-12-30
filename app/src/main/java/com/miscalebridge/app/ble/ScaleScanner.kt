@@ -42,8 +42,8 @@ class ScaleScanner(private val context: Context) {
             }
     }
 
-    private val _latest = MutableStateFlow<S400Measurement?>(null)
-    val latestMeasurement: StateFlow<S400Measurement?> = _latest
+    private val _weighIns = MutableStateFlow(WeighIns())
+    val weighIns: StateFlow<WeighIns> = _weighIns
 
     private val _status = MutableStateFlow(Status.IDLE)
     val status: StateFlow<Status> = _status
@@ -53,9 +53,6 @@ class ScaleScanner(private val context: Context) {
     private var expectedMac: String? = null
     /** The scale broadcasts each measurement many times over. */
     private var lastFrameCounter: Int = -1
-    /** Most recent main (weight-bearing) reading, used to attach a follow-up
-     *  low-frequency impedance frame to the same weigh-in. */
-    private var lastMain: S400Measurement? = null
 
     private var lastFrameAtMs: Long = 0L
     private var lastEncryptedAtMs: Long = 0L
@@ -84,6 +81,10 @@ class ScaleScanner(private val context: Context) {
         }
     }
 
+    fun setSavedProfile(id: Int?) {
+        _weighIns.value = _weighIns.value.withSavedProfile(id)
+    }
+
     @SuppressLint("MissingPermission")
     fun start(bindkey: ByteArray, macAddress: String) {
         if (!hasPermissions()) { _status.value = Status.ERROR_NO_PERMISSION; return }
@@ -94,7 +95,6 @@ class ScaleScanner(private val context: Context) {
         this.bindkey = bindkey
         this.expectedMac = macAddress.uppercase()
         this.lastFrameCounter = -1
-        this.lastMain = null
         this.lastFrameAtMs = 0L
         this.lastEncryptedAtMs = 0L
         this.lastBurstAtMs = 0L
@@ -234,18 +234,8 @@ class ScaleScanner(private val context: Context) {
         }
         lastFrameCounter = parsed.frameCounter
 
-        if (measurement.isLowFrequency) {
-            // The follow-up frame has a weight of 0, which would wipe the displayed one.
-            val main = measurement.mainReading(lastMain, _latest.value)
-            if (main != null) {
-                _latest.value = main.copy(impedanceLowOhm = measurement.impedanceLowOhm)
-                Log.i(TAG, "merged low-freq imp=${measurement.impedanceLowOhm} into prior")
-            }
-        } else {
-            lastMain = measurement
-            _latest.value = measurement.keepingSecondImpedance(_latest.value)
-            Log.i(TAG, "measurement: $measurement")
-        }
+        Log.i(TAG, "measurement: $measurement")
+        _weighIns.value = _weighIns.value.receiving(measurement)
     }
 
     fun hasPermissions(): Boolean = PERMISSIONS.all {

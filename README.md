@@ -49,6 +49,7 @@ Requires JDK 17 to 23 and the Android SDK with `platforms;android-36` +
    missing: your profile and the Bluetooth permission.
 2. **Settings tab** — paste scale MAC, paste bindkey, fill in height / age /
    sex / profile id (the slot you use on the scale, usually `1`), tap **Save**.
+   The app skips weigh-ins from other profiles.
 3. **Back on Now** — tap **Grant Bluetooth permission** (Android 11 and
    older ask for location instead). The scanner auto-starts; the top-right dot
    turns green (`ready`) once it sees the scale.
@@ -69,8 +70,12 @@ each weigh-in is picked up on its own.
 4. **Step off.** The Now tab updates with weight + BMI + body composition, and
    (with auto-write on) the record is pushed to Health Connect.
 
+If the scale recognized another profile, the app skips the weigh-in and the Now
+tab shows that profile's number next to the one in Settings. If it was you,
+correct the profile id in Settings; that applies from the next weigh-in.
+
 Open Health Connect to see your weight history accumulate. The **History** tab
-in MiScale Bridge keeps every weigh-in the app received, whether or not it was
+in MiScale Bridge keeps every weigh-in of your profile, whether or not it was
 written to Health Connect.
 
 **Import** on the History tab adds the weigh-ins already in Health Connect,
