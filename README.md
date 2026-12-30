@@ -61,7 +61,8 @@ each weigh-in is picked up on its own.
 
 ## Daily use
 
-1. **Open the app.** It doesn't capture reliably in the background.
+1. **Open the app.** It listens only while it is on the screen. The **Now** tab
+   keeps the screen from turning off.
 2. **Step on the scale.** The status dot turns blue (`measuring`) and
    "Measuring…" appears in the app.
 3. **Wait until the scale displays a final weight** (~15 s).

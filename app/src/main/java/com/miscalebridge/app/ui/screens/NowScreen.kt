@@ -1,8 +1,5 @@
 package com.miscalebridge.app.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,15 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import com.miscalebridge.app.MiScaleApp
 import com.miscalebridge.app.ble.S400Measurement
-import com.miscalebridge.app.ble.S400Parser
 import com.miscalebridge.app.ble.ScaleScanner
 import com.miscalebridge.app.health.HealthConnectPermissions
 import com.miscalebridge.app.profile.ProfileStore
@@ -52,40 +48,28 @@ import com.miscalebridge.app.ui.f
 import com.miscalebridge.app.ui.relative
 import kotlinx.coroutines.launch
 
-private val BLE_PERMISSIONS: Array<String> =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    } else {
-        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-
 @Composable
 fun NowScreen(
     app: MiScaleApp,
     profileStore: ProfileStore,
-    scanner: ScaleScanner,
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config by profileStore.config.collectAsState(initial = null)
-    val measurement by scanner.latestMeasurement.collectAsState()
+    val measurement by app.scanController.latestMeasurement.collectAsState()
     val derivedPair by app.latestDerived.collectAsState()
-    val status by scanner.status.collectAsState()
+    val status by app.scanController.status.collectAsState()
     val autoWriteOn by profileStore.autoWrite.collectAsState(initial = false)
 
-    var bleGranted by remember {
-        mutableStateOf(BLE_PERMISSIONS.all {
-            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-        })
-    }
+    val bleGranted by app.scanController.permitted.collectAsState()
 
     // When non-null, an AlertDialog asks "save this reading too?" after the
     // auto-write toggle goes ON with a cached measurement on screen.
     var pendingOneShot by remember { mutableStateOf<S400Measurement?>(null) }
     val bleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result -> bleGranted = result.values.all { it } }
+    ) { app.scanController.refreshPermission() }
 
     // Health Connect permission request — only invoked when the user toggles
     // the auto-write switch ON without having previously granted access.
@@ -101,11 +85,12 @@ fun NowScreen(
         // Partial / denied → leave autoWrite as it was (false).
     }
 
-    LaunchedEffect(bleGranted, config, status) {
-        val cfg = config ?: return@LaunchedEffect
-        if (bleGranted && !status.isScanning) {
-            scanner.start(S400Parser.bindkeyFromHex(cfg.bindkeyHex), cfg.macAddress)
-        }
+    val view = LocalView.current
+    val scanWanted by app.scanController.scanWanted.collectAsState()
+    DisposableEffect(view, scanWanted) {
+        // A screen timeout stops the scan like leaving the app does, and would miss the weigh-in.
+        view.keepScreenOn = scanWanted
+        onDispose { view.keepScreenOn = false }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -186,7 +171,7 @@ fun NowScreen(
                 profileMissing = config == null,
                 permissionMissing = !bleGranted,
                 onOpenSettings = onOpenSettings,
-                onRequestBlePermission = { bleLauncher.launch(BLE_PERMISSIONS) },
+                onRequestBlePermission = { bleLauncher.launch(ScaleScanner.PERMISSIONS.toTypedArray()) },
             )
         } else {
             EmptyState(

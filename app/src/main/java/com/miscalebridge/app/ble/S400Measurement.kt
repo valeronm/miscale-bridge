@@ -21,3 +21,11 @@ data class S400Measurement(
     /** Hex of the raw decrypted inner payload — kept for debugging. */
     val rawHex: String,
 )
+
+/** A restarted scan can receive the main frame again, which lacks the second impedance that [shown] already has. */
+fun S400Measurement.keepingSecondImpedance(shown: S400Measurement?): S400Measurement =
+    if (shown != null && shown.copy(impedanceLowOhm = null) == this) shown else this
+
+/** A restarted scan has no [lastMain], but [shown] can be the reading this second-impedance frame completes. */
+fun S400Measurement.mainReading(lastMain: S400Measurement?, shown: S400Measurement?): S400Measurement? =
+    lastMain ?: shown?.takeIf { it.profileId == profileId && it.timestamp == timestamp }

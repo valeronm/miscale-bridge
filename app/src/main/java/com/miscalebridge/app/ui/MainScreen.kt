@@ -40,7 +40,7 @@ fun MainScreen(app: MiScaleApp) {
     var current by remember { mutableStateOf(Tab.NOW) }
     val backupPickers = rememberBackupPickers(app.backupSession)
     BackupPrompts(app.backupSession)
-    val scanStatus by app.scanner.status.collectAsState()
+    val scanStatus by app.scanController.status.collectAsState()
 
     Scaffold(
         topBar = {
@@ -75,7 +75,6 @@ fun MainScreen(app: MiScaleApp) {
                 Tab.NOW -> NowScreen(
                     app = app,
                     profileStore = app.profileStore,
-                    scanner = app.scanner,
                     onOpenSettings = { current = Tab.SETTINGS },
                 )
                 Tab.HISTORY -> HistoryScreen(history = app.history, app = app)

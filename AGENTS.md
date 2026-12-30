@@ -34,7 +34,11 @@ could change it. `MiBeaconDecryptor` documents the frame layout and `S400Parser`
   tuned on observed traffic.
 - **The scan runs in low-latency mode** because the result is one short burst that a slower mode can
   miss.
-- The Now tab starts the scan, once a profile is saved and Bluetooth is allowed.
+- **`ScanController` alone starts and stops the scan**, from whether the app is on screen, the Bluetooth
+  permission, Bluetooth itself and the saved scale. A start from anywhere else could leave a scan
+  running in the background.
+- **A screen timeout counts as leaving the app**, so the Now tab keeps the screen on while it scans or
+  waits to start a scan. A rotation doesn't count: a restart would lose the weigh-in in progress.
 
 ## Body composition
 
@@ -117,7 +121,7 @@ empirical calibration.
 ## Non-goals
 
 - **No foreground service.** The intended use is to open the app, step on the scale and watch the
-  result. Nothing keeps the process alive in the background, so capture there can't be relied on.
+  result. The scan stops when the app leaves the screen.
 - **One profile.** The scale's profile id is stored with each measurement but doesn't select a
   different person's settings or Health Connect records.
 - **No Play Store release.** The manifest does what a side-loaded app needs; `README.md` lists what the

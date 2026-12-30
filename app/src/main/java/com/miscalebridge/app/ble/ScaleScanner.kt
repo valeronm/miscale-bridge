@@ -25,18 +25,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/**
- * Passively scans for Xiaomi MiBeacon (FE95) advertisements, filters to the S400
- * product id, decrypts with the user's bindkey, and exposes the latest parsed
- * measurement as a StateFlow.
- *
- * Dedups by (productId, frameCounter) — the scale broadcasts each measurement
- * many times per second while the value is settling.
- */
 class ScaleScanner(private val context: Context) {
 
     enum class Status {
-        IDLE,              // scanner not started
+        IDLE,              // not scanning
         SEARCHING,         // scanning but no recent frames from our scale
         READY,             // our scale is broadcasting
         MEASURING,         // a fast burst of idle pings: someone is on the scale
@@ -59,18 +51,14 @@ class ScaleScanner(private val context: Context) {
     private var adapter: BluetoothAdapter? = null
     private var bindkey: ByteArray? = null
     private var expectedMac: String? = null
+    /** The scale broadcasts each measurement many times over. */
     private var lastFrameCounter: Int = -1
     /** Most recent main (weight-bearing) reading, used to attach a follow-up
      *  low-frequency impedance frame to the same weigh-in. */
     private var lastMain: S400Measurement? = null
 
-    /** Wall-clock timestamps used to age status back from MEASURING → READY
-     *  and from READY → SEARCHING when frames stop arriving. */
     private var lastFrameAtMs: Long = 0L
     private var lastEncryptedAtMs: Long = 0L
-    /** Last time the burst detector saw a fast burst of idle pings (i.e. the
-     *  scale was being weighed on). Combined with [lastEncryptedAtMs] to decide
-     *  when MEASURING demotes back to READY. */
     private var lastBurstAtMs: Long = 0L
     /** Timestamps of the most recent N frames — used to detect a "fast burst"
      *  of idle pings that signals the scale is being weighed on. Pre-measurement
@@ -79,18 +67,20 @@ class ScaleScanner(private val context: Context) {
      *  before the encrypted result frame is emitted. */
     private val recentFrameTimes: ArrayDeque<Long> = ArrayDeque(FAST_BURST_FRAMES)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var tickJob: Job? = null
 
     private val callback = object : ScanCallback() {
         @SuppressLint("MissingPermission")
         override fun onScanResult(callbackType: Int, result: ScanResult) {
+            // A result can already be queued when the scan stops.
+            if (!_status.value.isScanning) return
             val raw = result.scanRecord?.getServiceData(FE95_UUID) ?: return
             handleFrame(raw, result.device.address)
         }
         override fun onScanFailed(errorCode: Int) {
             Log.w(TAG, "scan failed: $errorCode")
-            _status.value = Status.ERROR_NO_PERMISSION
+            if (_status.value.isScanning) stop()
         }
     }
 
@@ -117,25 +107,25 @@ class ScaleScanner(private val context: Context) {
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .build()
-        a.bluetoothLeScanner?.startScan(listOf(filter), settings, callback)
+        val started = whileOn { a.bluetoothLeScanner?.startScan(listOf(filter), settings, callback) }
+        if (started == null) { _status.value = Status.ERROR_BT_OFF; return }
         _status.value = Status.SEARCHING
         startTickJob()
     }
 
-    /** Restarts a running scan that listens for another scale or with another key; a stopped one stays stopped. */
-    fun retarget(bindkey: ByteArray, macAddress: String) {
-        if (!_status.value.isScanning) return
-        if (bindkey.contentEquals(this.bindkey) && macAddress.uppercase() == expectedMac) return
-        stop()
-        start(bindkey, macAddress)
+    @SuppressLint("MissingPermission")
+    fun stop(status: Status = Status.IDLE) {
+        if (hasPermissions()) whileOn { adapter?.bluetoothLeScanner?.stopScan(callback) }
+        tickJob?.cancel(); tickJob = null
+        _status.value = status
     }
 
-    @SuppressLint("MissingPermission")
-    fun stop() {
-        if (!hasPermissions()) return
-        adapter?.bluetoothLeScanner?.stopScan(callback)
-        tickJob?.cancel(); tickJob = null
-        _status.value = Status.IDLE
+    /** Bluetooth can turn off between a check and a call, which then throws. */
+    private inline fun <T> whileOn(call: () -> T): T? = try {
+        call()
+    } catch (e: IllegalStateException) {
+        Log.w(TAG, "Bluetooth is off: ${e.message}")
+        null
     }
 
     private fun startTickJob() {
@@ -245,29 +235,21 @@ class ScaleScanner(private val context: Context) {
         lastFrameCounter = parsed.frameCounter
 
         if (measurement.isLowFrequency) {
-            // Follow-up frame: attach low-freq impedance to the most recent
-            // weight-bearing reading rather than wiping the displayed weight to 0.
-            val main = lastMain
+            // The follow-up frame has a weight of 0, which would wipe the displayed one.
+            val main = measurement.mainReading(lastMain, _latest.value)
             if (main != null) {
                 _latest.value = main.copy(impedanceLowOhm = measurement.impedanceLowOhm)
                 Log.i(TAG, "merged low-freq imp=${measurement.impedanceLowOhm} into prior")
             }
         } else {
             lastMain = measurement
-            _latest.value = measurement
+            _latest.value = measurement.keepingSecondImpedance(_latest.value)
             Log.i(TAG, "measurement: $measurement")
         }
     }
 
-    private fun hasPermissions(): Boolean {
-        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            listOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        return perms.all {
-            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-        }
+    fun hasPermissions(): Boolean = PERMISSIONS.all {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun parseMac(s: String): ByteArray? {
@@ -281,11 +263,18 @@ class ScaleScanner(private val context: Context) {
     }
 
     companion object {
+        val PERMISSIONS: List<String> =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+
         private const val TAG = "ScaleScanner"
         private val FE95_UUID =
             ParcelUuid(UUID.fromString("0000fe95-0000-1000-8000-00805f9b34fb"))
 
-        /** After this much time without an encrypted frame, MEASURING → READY. */
+        /** After this much time without a fast burst of idle pings, MEASURING → READY. */
         private const val MEASURING_DWELL_MS = 5_000L
         /** After this much time without any frame, READY → SEARCHING. */
         private const val READY_DWELL_MS = 30_000L

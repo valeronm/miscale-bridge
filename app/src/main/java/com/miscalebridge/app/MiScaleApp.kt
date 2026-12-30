@@ -6,8 +6,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.miscalebridge.app.backup.Backup
 import com.miscalebridge.app.backup.BackupSession
 import com.miscalebridge.app.ble.S400Measurement
-import com.miscalebridge.app.ble.S400Parser
 import com.miscalebridge.app.ble.ScaleScanner
+import com.miscalebridge.app.ble.ScanController
 import com.miscalebridge.app.compose.DerivedComposition
 import com.miscalebridge.app.compose.computeDerived
 import com.miscalebridge.app.db.AppDatabase
@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 private val Context.dataStore by preferencesDataStore(name = "miscale_bridge")
@@ -31,7 +30,7 @@ private val Context.dataStore by preferencesDataStore(name = "miscale_bridge")
 class MiScaleApp : Application() {
     lateinit var profileStore: ProfileStore
         private set
-    lateinit var scanner: ScaleScanner
+    lateinit var scanController: ScanController
         private set
     private lateinit var healthWriter: HealthConnectWriter
     lateinit var history: MeasurementHistory
@@ -52,7 +51,6 @@ class MiScaleApp : Application() {
     override fun onCreate() {
         super.onCreate()
         profileStore = ProfileStore(dataStore)
-        scanner = ScaleScanner(this)
         healthWriter = HealthConnectWriter(this)
         val database = AppDatabase.build(this)
         val dao = database.weighInDao()
@@ -64,16 +62,12 @@ class MiScaleApp : Application() {
             profileStore,
         )
 
-        // The main thread is where the UI starts the scan and frames arrive.
-        appScope.launch(Dispatchers.Main) {
-            profileStore.config.filterNotNull().collect {
-                scanner.retarget(S400Parser.bindkeyFromHex(it.bindkeyHex), it.macAddress)
-            }
-        }
+        scanController = ScanController(this, ScaleScanner(this), profileStore.config)
+        appScope.launch(Dispatchers.Main) { scanController.run() }
 
         appScope.launch {
             combine(
-                scanner.latestMeasurement,
+                scanController.latestMeasurement,
                 profileStore.config,
                 profileStore.autoWrite,
             ) { m, p, auto -> Triple(m, p, auto) }
